@@ -45,6 +45,9 @@ public:
     [[nodiscard]] virtual AlgorithmCategory category() const = 0;
     [[nodiscard]] virtual ComplexityInfo theoreticalComplexity() const = 0;
     [[nodiscard]] virtual bool isStableByTheory() const = 0;
+    [[nodiscard]] virtual bool isBaseline() const noexcept {
+        return category() == AlgorithmCategory::Baseline;
+    }
     // Pseudocode lines separated by '\n'; HighlightLine events use 0-based line numbers.
     [[nodiscard]] virtual std::string_view pseudocode() const = 0;
     [[nodiscard]] virtual std::string_view cppSnippet() const = 0;

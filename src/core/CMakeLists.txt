@@ -1,6 +1,8 @@
 # sortlab_core: pure C++20 + STL. Qt headers are forbidden here (see AGENTS.md).
 add_library(sortlab_core STATIC
     SortTypes.h
+    SortVerifier.h
+    SortVerifier.cpp
     MemoryTracker.h
     MemoryTracker.cpp
     EventLog.h
@@ -8,6 +10,33 @@ add_library(sortlab_core STATIC
     ISortAlgorithm.h
     ArrayGenerator.h
     ArrayGenerator.cpp
+    algorithms/SortContext.h
+    algorithms/AlgorithmRegistry.h
+    algorithms/AlgorithmRegistry.cpp
+    algorithms/BubbleSort.h
+    algorithms/BubbleSort.cpp
+    algorithms/SelectionSort.h
+    algorithms/SelectionSort.cpp
+    algorithms/InsertionSort.h
+    algorithms/InsertionSort.cpp
+    algorithms/MergeSort.h
+    algorithms/MergeSort.cpp
+    algorithms/QuickSort.h
+    algorithms/QuickSort.cpp
+    algorithms/HeapSort.h
+    algorithms/HeapSort.cpp
+    algorithms/CocktailShakerSort.h
+    algorithms/CocktailShakerSort.cpp
+    algorithms/CombSort.h
+    algorithms/CombSort.cpp
+    algorithms/GnomeSort.h
+    algorithms/GnomeSort.cpp
+    algorithms/CountingSort.h
+    algorithms/CountingSort.cpp
+    algorithms/RadixSort.h
+    algorithms/RadixSort.cpp
+    algorithms/StdBaselines.h
+    algorithms/StdBaselines.cpp
 )
 add_library(SortLab::core ALIAS sortlab_core)
 
