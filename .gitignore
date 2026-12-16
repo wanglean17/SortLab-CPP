@@ -27,3 +27,4 @@ CMakeUserPresets.json
 *.log
 *~
 .agents/
+AGENTS.md
