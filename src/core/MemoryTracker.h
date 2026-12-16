@@ -10,6 +10,7 @@
 //   }
 //   metrics.peakExtraBytes = tracker.peakBytes();
 
+#include <atomic>
 #include <cstddef>
 #include <limits>
 #include <new>
@@ -28,9 +29,15 @@ public:
     void deallocate(std::size_t bytes) noexcept;
     void reset() noexcept;
 
-    [[nodiscard]] std::size_t currentBytes() const noexcept { return current_; }
-    [[nodiscard]] std::size_t peakBytes() const noexcept { return peak_; }
-    [[nodiscard]] std::size_t allocationCount() const noexcept { return allocations_; }
+    [[nodiscard]] std::size_t currentBytes() const noexcept {
+        return current_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::size_t peakBytes() const noexcept {
+        return peak_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::size_t allocationCount() const noexcept {
+        return allocations_.load(std::memory_order_relaxed);
+    }
 
     // Tracker installed for the current thread by ScopedMemoryTracking (may be null).
     [[nodiscard]] static MemoryTracker* active() noexcept;
@@ -39,9 +46,9 @@ private:
     friend class ScopedMemoryTracking;
     static void setActive(MemoryTracker* tracker) noexcept;
 
-    std::size_t current_ = 0;
-    std::size_t peak_ = 0;
-    std::size_t allocations_ = 0;
+    std::atomic<std::size_t> current_{0};
+    std::atomic<std::size_t> peak_{0};
+    std::atomic<std::size_t> allocations_{0};
 };
 
 // RAII: installs a tracker as the thread's active one, restores the previous on exit.

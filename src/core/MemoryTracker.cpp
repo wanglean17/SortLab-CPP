@@ -9,19 +9,28 @@ thread_local MemoryTracker* g_activeTracker = nullptr;
 }  // namespace
 
 void MemoryTracker::allocate(std::size_t bytes) noexcept {
-    current_ += bytes;
-    peak_ = std::max(peak_, current_);
-    ++allocations_;
+    const std::size_t next = current_.fetch_add(bytes, std::memory_order_relaxed) + bytes;
+    std::size_t prevPeak = peak_.load(std::memory_order_relaxed);
+    while (next > prevPeak &&
+           !peak_.compare_exchange_weak(prevPeak, next, std::memory_order_relaxed)) {
+    }
+    allocations_.fetch_add(1, std::memory_order_relaxed);
 }
 
 void MemoryTracker::deallocate(std::size_t bytes) noexcept {
-    current_ = bytes > current_ ? 0 : current_ - bytes;
+    std::size_t cur = current_.load(std::memory_order_relaxed);
+    while (true) {
+        const std::size_t next = (bytes > cur) ? 0 : (cur - bytes);
+        if (current_.compare_exchange_weak(cur, next, std::memory_order_relaxed)) {
+            break;
+        }
+    }
 }
 
 void MemoryTracker::reset() noexcept {
-    current_ = 0;
-    peak_ = 0;
-    allocations_ = 0;
+    current_.store(0, std::memory_order_relaxed);
+    peak_.store(0, std::memory_order_relaxed);
+    allocations_.store(0, std::memory_order_relaxed);
 }
 
 MemoryTracker* MemoryTracker::active() noexcept { return g_activeTracker; }

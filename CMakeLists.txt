@@ -27,6 +27,7 @@ else()
 endif()
 
 add_subdirectory(src/core)
+add_subdirectory(src/benchmark)
 add_subdirectory(src/cli)
 
 if(SORTLAB_BUILD_GUI)

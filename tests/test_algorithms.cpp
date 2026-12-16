@@ -66,8 +66,10 @@ int countPseudocodeLines(std::string_view code) {
 }
 
 constexpr std::string_view kAllAlgorithmIds[] = {
-    "bubble",   "selection", "insertion", "merge",    "quick",    "heap",            "cocktail",
-    "comb",     "gnome",     "counting",  "radix",    "std_sort", "std_stable_sort",
+    "bubble",   "selection", "insertion", "merge", "quick", "heap",
+    "cocktail", "comb",      "gnome",     "counting", "radix",
+    "shell",    "intro",     "tim",       "parallel_merge",
+    "std_sort", "std_stable_sort",
 };
 
 std::string algoParamName(const ::testing::TestParamInfo<std::string_view>& info) {
@@ -113,14 +115,14 @@ TEST(SortVerifier, OrderedAndStableChecks) {
 
 // ---------- AlgorithmRegistry tests ----------
 
-TEST(AlgorithmRegistry, ContainsElevenAlgorithmsAndTwoBaselines) {
+TEST(AlgorithmRegistry, ContainsFifteenAlgorithmsAndTwoBaselines) {
     const auto investigated = AlgorithmRegistry::investigated();
     const auto baselines = AlgorithmRegistry::baselines();
     const auto all = AlgorithmRegistry::all();
 
-    EXPECT_EQ(investigated.size(), 11u);
+    EXPECT_EQ(investigated.size(), 15u);
     EXPECT_EQ(baselines.size(), 2u);
-    EXPECT_EQ(all.size(), 13u);
+    EXPECT_EQ(all.size(), 17u);
 
     std::set<std::string_view> ids;
     for (ISortAlgorithm* algo : investigated) {
@@ -146,7 +148,8 @@ TEST(AlgorithmRegistry, ContainsElevenAlgorithmsAndTwoBaselines) {
 
     for (std::string_view expectedId :
          {"bubble", "selection", "insertion", "merge", "quick", "heap", "cocktail", "comb",
-          "gnome", "counting", "radix", "std_sort", "std_stable_sort"}) {
+          "gnome", "counting", "radix", "shell", "intro", "tim", "parallel_merge", "std_sort",
+          "std_stable_sort"}) {
         EXPECT_NE(AlgorithmRegistry::findById(expectedId), nullptr) << "Missing: " << expectedId;
     }
 }
@@ -241,10 +244,10 @@ TEST_P(AllAlgorithmsTest, StabilityMatchesTheoreticalGuarantee) {
     ISortAlgorithm* algo = currentAlgo();
     ASSERT_NE(algo, nullptr);
 
-    // Expected stable set per Stage 2 specification (+ std::stable_sort baseline).
+    // Expected stable set across all 15 algorithms (+ std::stable_sort baseline).
     const std::set<std::string_view> mustBeStable = {
-        "bubble", "insertion", "merge", "cocktail",
-        "gnome",  "counting",  "radix", "std_stable_sort",
+        "bubble", "insertion", "merge", "cocktail", "gnome",
+        "counting", "radix", "tim", "parallel_merge", "std_stable_sort",
     };
     const bool expectedStable = mustBeStable.contains(algo->id());
     EXPECT_EQ(algo->isStableByTheory(), expectedStable) << algo->id();
@@ -386,8 +389,10 @@ TEST_P(AllAlgorithmsTest, MetricsAndPeakExtraBytes) {
     }
 
     const std::string_view id = algo->id();
-    if (id == "merge" || id == "counting" || id == "radix") {
+    if (id == "merge" || id == "parallel_merge" || id == "counting" || id == "radix") {
         EXPECT_GE(metrics.peakExtraBytes, items.size() * sizeof(SortItem)) << id;
+    } else if (id == "tim") {
+        EXPECT_GT(metrics.peakExtraBytes, 0u) << id;
     } else if (!algo->isBaseline()) {
         EXPECT_EQ(metrics.peakExtraBytes, 0u) << id;
     }
@@ -546,5 +551,111 @@ TEST(Cancellation, StopsEarlyWhenCancelFlagIsSet) {
         algo->runBenchmark(arr, {}, metrics, presetCancel);
         EXPECT_TRUE(metrics.cancelled) << algo->id();
         EXPECT_EQ(metrics.comparisons, 0u) << algo->id();
+    }
+}
+
+TEST(ShellSortGaps, AllGapSequencesProduceSortedInPlaceOutput) {
+    ISortAlgorithm* shell = AlgorithmRegistry::findById("shell");
+    ASSERT_NE(shell, nullptr);
+
+    GeneratorConfig gen;
+    gen.size = 400;
+    gen.minValue = -2000;
+    gen.maxValue = 2000;
+    gen.distribution = ArrayDistribution::Random;
+    gen.seed = 9001;
+    const auto input = ArrayGenerator::generate(gen);
+
+    for (GapSequence seq : {GapSequence::Shell, GapSequence::Knuth, GapSequence::Ciura}) {
+        SortConfig cfg;
+        cfg.gaps = seq;
+        std::vector<SortItem> arr = input;
+        SortMetrics metrics;
+        CancelFlag cancel{false};
+        shell->runBenchmark(arr, cfg, metrics, cancel);
+        expectMatchesStdSort(input, arr);
+        EXPECT_EQ(metrics.peakExtraBytes, 0u);
+        EXPECT_TRUE(metrics.isSorted);
+    }
+}
+
+TEST(IntroSort, HandlesAntiQuickSortAndLargeReversedArrays) {
+    ISortAlgorithm* intro = AlgorithmRegistry::findById("intro");
+    ASSERT_NE(intro, nullptr);
+
+    for (ArrayDistribution dist : {ArrayDistribution::AntiQuickSort, ArrayDistribution::Reversed,
+                                   ArrayDistribution::ManyDuplicates}) {
+        GeneratorConfig gen;
+        gen.size = 2000;
+        gen.minValue = -10000;
+        gen.maxValue = 10000;
+        gen.distribution = dist;
+        gen.seed = 777;
+        const auto input = ArrayGenerator::generate(gen);
+
+        std::vector<SortItem> arr = input;
+        SortMetrics metrics;
+        CancelFlag cancel{false};
+        intro->runBenchmark(arr, {}, metrics, cancel);
+        expectMatchesStdSort(input, arr);
+        EXPECT_TRUE(metrics.isSorted);
+    }
+}
+
+TEST(TimSort, StrictlyStableOnLargeDuplicateAndMixedRuns) {
+    ISortAlgorithm* tim = AlgorithmRegistry::findById("tim");
+    ASSERT_NE(tim, nullptr);
+
+    for (ArrayDistribution dist :
+         {ArrayDistribution::ManyDuplicates, ArrayDistribution::OrganPipe,
+          ArrayDistribution::Reversed, ArrayDistribution::Random}) {
+        GeneratorConfig gen;
+        gen.size = 1500;
+        gen.minValue = -50;
+        gen.maxValue = 50;
+        gen.distribution = dist;
+        gen.distinctValues = 12;
+        gen.seed = 31415;
+        const auto input = ArrayGenerator::generate(gen);
+
+        std::vector<SortItem> arr = input;
+        SortMetrics metrics;
+        CancelFlag cancel{false};
+        tim->runBenchmark(arr, {}, metrics, cancel);
+        expectMatchesStdSort(input, arr);
+        EXPECT_TRUE(isStable(arr));
+        EXPECT_TRUE(metrics.isStable);
+        EXPECT_GT(metrics.peakExtraBytes, 0u);
+    }
+}
+
+TEST(ParallelMergeSort, CorrectAndStableAcrossThreadCounts) {
+    ISortAlgorithm* pmerge = AlgorithmRegistry::findById("parallel_merge");
+    ASSERT_NE(pmerge, nullptr);
+
+    // Above kParallelCutoff (2048) so real std::thread workers are spawned.
+    GeneratorConfig gen;
+    gen.size = 6000;
+    gen.minValue = -500;
+    gen.maxValue = 500;
+    gen.distribution = ArrayDistribution::ManyDuplicates;
+    gen.distinctValues = 25;
+    gen.seed = 2026;
+    const auto input = ArrayGenerator::generate(gen);
+
+    for (int threads : {1, 2, 4, 8}) {
+        SortConfig cfg;
+        cfg.threadCount = threads;
+        std::vector<SortItem> arr = input;
+        SortMetrics metrics;
+        CancelFlag cancel{false};
+        pmerge->runBenchmark(arr, cfg, metrics, cancel);
+        expectMatchesStdSort(input, arr);
+        EXPECT_TRUE(isStable(arr)) << "threads=" << threads;
+        EXPECT_TRUE(metrics.isSorted) << "threads=" << threads;
+        EXPECT_TRUE(metrics.isStable) << "threads=" << threads;
+        EXPECT_GT(metrics.comparisons, 0u) << "threads=" << threads;
+        EXPECT_GT(metrics.arrayAccesses, 0u) << "threads=" << threads;
+        EXPECT_GE(metrics.peakExtraBytes, input.size() * sizeof(SortItem)) << "threads=" << threads;
     }
 }

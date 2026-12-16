@@ -35,6 +35,14 @@ add_library(sortlab_core STATIC
     algorithms/CountingSort.cpp
     algorithms/RadixSort.h
     algorithms/RadixSort.cpp
+    algorithms/ShellSort.h
+    algorithms/ShellSort.cpp
+    algorithms/IntroSort.h
+    algorithms/IntroSort.cpp
+    algorithms/TimSort.h
+    algorithms/TimSort.cpp
+    algorithms/ParallelMergeSort.h
+    algorithms/ParallelMergeSort.cpp
     algorithms/StdBaselines.h
     algorithms/StdBaselines.cpp
 )

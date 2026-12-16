@@ -9,11 +9,15 @@
 #include "core/algorithms/GnomeSort.h"
 #include "core/algorithms/HeapSort.h"
 #include "core/algorithms/InsertionSort.h"
+#include "core/algorithms/IntroSort.h"
 #include "core/algorithms/MergeSort.h"
+#include "core/algorithms/ParallelMergeSort.h"
 #include "core/algorithms/QuickSort.h"
 #include "core/algorithms/RadixSort.h"
 #include "core/algorithms/SelectionSort.h"
+#include "core/algorithms/ShellSort.h"
 #include "core/algorithms/StdBaselines.h"
+#include "core/algorithms/TimSort.h"
 
 namespace sortlab {
 
@@ -35,6 +39,12 @@ struct RegistryStorage {
     CountingSort counting;
     RadixSort radix;
 
+    // Advanced / hybrid / parallel 4
+    ShellSort shell;
+    IntroSort intro;
+    TimSort tim;
+    ParallelMergeSort parallelMerge;
+
     // 2 STL baselines
     StdSortBaseline stdSort;
     StdStableSortBaseline stdStableSort;
@@ -45,8 +55,9 @@ struct RegistryStorage {
 
     RegistryStorage() {
         investigated = {
-            &bubble,   &selection, &insertion, &merge,    &quick, &heap,
+            &bubble,   &selection, &insertion, &merge,  &quick, &heap,
             &cocktail, &comb,      &gnome,     &counting, &radix,
+            &shell,    &intro,     &tim,       &parallelMerge,
         };
         baselines = {
             &stdSort,

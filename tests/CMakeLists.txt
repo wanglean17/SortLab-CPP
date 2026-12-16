@@ -18,8 +18,9 @@ add_executable(sortlab_tests
     test_memory_tracker.cpp
     test_event_log.cpp
     test_algorithms.cpp
+    test_benchmark.cpp
 )
-target_link_libraries(sortlab_tests PRIVATE SortLab::core SortLab::warnings GTest::gtest_main)
+target_link_libraries(sortlab_tests PRIVATE SortLab::benchmark SortLab::warnings GTest::gtest_main)
 
 include(GoogleTest)
 gtest_discover_tests(sortlab_tests

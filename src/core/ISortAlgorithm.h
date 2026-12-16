@@ -32,6 +32,7 @@ struct SortConfig {
     GapSequence gaps = GapSequence::Ciura;
     std::uint64_t seed = 42;  // for PivotStrategy::Random
     int radixBase = 10;
+    int threadCount = 4;      // for ParallelMergeSort (1, 2, 4, 8)
 };
 
 using CancelFlag = std::atomic<bool>;
