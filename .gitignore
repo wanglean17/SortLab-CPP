@@ -1,0 +1,28 @@
+# Build trees
+build/
+out/
+cmake-build-*/
+SortLab_Release/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+CMakeUserPresets.json
+
+# Binaries and artifacts
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.obj
+*.lib
+*.exp
+*.zip
+
+# Temporary files
+*.tmp
+*.log
+*~
