@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 120">
+  <!-- Penguin: flat vector, 2px outline, blue / white / amber -->
+  <ellipse cx="37" cy="113" rx="12" ry="5" fill="#F59E0B" stroke="#0F172A" stroke-width="2"/>
+  <ellipse cx="63" cy="113" rx="12" ry="5" fill="#F59E0B" stroke="#0F172A" stroke-width="2"/>
+  <ellipse cx="17" cy="72" rx="7" ry="20" transform="rotate(14 17 72)" fill="#2563EB" stroke="#0F172A" stroke-width="2"/>
+  <ellipse cx="83" cy="72" rx="7" ry="20" transform="rotate(-14 83 72)" fill="#2563EB" stroke="#0F172A" stroke-width="2"/>
+  <ellipse cx="50" cy="64" rx="32" ry="48" fill="#2563EB" stroke="#0F172A" stroke-width="2"/>
+  <ellipse cx="50" cy="76" rx="21" ry="33" fill="#F8FAFC" stroke="#0F172A" stroke-width="2"/>
+  <circle cx="40" cy="36" r="7" fill="#F8FAFC" stroke="#0F172A" stroke-width="2"/>
+  <circle cx="60" cy="36" r="7" fill="#F8FAFC" stroke="#0F172A" stroke-width="2"/>
+  <circle cx="41" cy="37" r="2.6" fill="#0F172A"/>
+  <circle cx="59" cy="37" r="2.6" fill="#0F172A"/>
+  <polygon points="43,46 57,46 50,57" fill="#F59E0B" stroke="#0F172A" stroke-width="2" stroke-linejoin="round"/>
+</svg>

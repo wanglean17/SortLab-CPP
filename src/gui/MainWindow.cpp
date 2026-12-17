@@ -1,68 +1,101 @@
 #include "MainWindow.h"
 
-#include <QFuture>
+#include <QApplication>
+#include <QComboBox>
+#include <QHBoxLayout>
 #include <QLabel>
-#include <QPainter>
-#include <QPixmap>
-#include <QSvgRenderer>
+#include <QSettings>
+#include <QSignalBlocker>
+#include <QTabWidget>
 #include <QVBoxLayout>
-#include <QWidget>
-#include <QtConcurrent/QtConcurrentRun>
 
-#include "core/ArrayGenerator.h"
+#include "VisualizationTab.h"
 
 namespace {
 
-constexpr char kLogoSvg[] =
-    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40">)"
-    R"(<rect x="2"  y="30" width="12" height="8"  fill="#4caf50"/>)"
-    R"(<rect x="18" y="22" width="12" height="16" fill="#4caf50"/>)"
-    R"(<rect x="34" y="14" width="12" height="24" fill="#4caf50"/>)"
-    R"(<rect x="50" y="8"  width="12" height="30" fill="#4caf50"/>)"
-    R"(<rect x="66" y="2"  width="12" height="36" fill="#4caf50"/></svg>)";
+QWidget* makeStubTab(const QString& title, const QString& hint, QWidget* parent) {
+    auto* page = new QWidget(parent);
+    auto* lay = new QVBoxLayout(page);
+    lay->addStretch(1);
+    auto* t = new QLabel(title, page);
+    t->setObjectName(QStringLiteral("stubTitle"));
+    t->setAlignment(Qt::AlignCenter);
+    auto* h = new QLabel(hint, page);
+    h->setObjectName(QStringLiteral("hint"));
+    h->setAlignment(Qt::AlignCenter);
+    lay->addWidget(t);
+    lay->addWidget(h);
+    lay->addStretch(1);
+    return page;
+}
 
 }  // namespace
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-    setWindowTitle(QStringLiteral("SortLab"));
+    setWindowTitle(QStringLiteral("SortLab — лаборатория алгоритмов сортировки"));
+
+    tabs_ = new QTabWidget(this);
+    visualization_ = new VisualizationTab(tabs_);
+    tabs_->addTab(visualization_, QStringLiteral("Визуализация"));
+    tabs_->addTab(makeStubTab(QStringLiteral("Гонка алгоритмов"),
+                              QStringLiteral("Будет реализовано на Этапе 5"), tabs_),
+                  QStringLiteral("Гонка алгоритмов"));
+    tabs_->addTab(makeStubTab(QStringLiteral("Бенчмаркинг"),
+                              QStringLiteral("Будет реализовано на Этапе 6"), tabs_),
+                  QStringLiteral("Бенчмаркинг"));
+    tabs_->addTab(makeStubTab(QStringLiteral("Обучение"),
+                              QStringLiteral("Будет реализовано на Этапе 7"), tabs_),
+                  QStringLiteral("Обучение"));
+
+    // Theme switch in the tab bar corner.
+    auto* corner = new QWidget(tabs_);
+    auto* cornerLay = new QHBoxLayout(corner);
+    cornerLay->setContentsMargins(0, 0, 4, 4);
+    cornerLay->addWidget(new QLabel(QStringLiteral("Тема:"), corner));
+    themeCombo_ = new QComboBox(corner);
+    themeCombo_->addItem(QStringLiteral("Светлая"), static_cast<int>(ThemeMode::Light));
+    themeCombo_->addItem(QStringLiteral("Тёмная"), static_cast<int>(ThemeMode::Dark));
+    cornerLay->addWidget(themeCombo_);
+    tabs_->setCornerWidget(corner, Qt::TopRightCorner);
 
     auto* central = new QWidget(this);
-    auto* layout = new QVBoxLayout(central);
-
-    // Exercise Qt Svg: render the inline logo into a pixmap.
-    QSvgRenderer renderer{QByteArray(kLogoSvg)};
-    QPixmap pixmap(160, 80);
-    pixmap.fill(Qt::transparent);
-    {
-        QPainter painter(&pixmap);
-        renderer.render(&painter);
-    }
-    auto* logo = new QLabel(central);
-    logo->setPixmap(pixmap);
-    layout->addWidget(logo, 0, Qt::AlignHCenter);
-
-    // Exercise Qt Concurrent + sortlab_core linkage.
-    QFuture<std::size_t> future = QtConcurrent::run([] {
-        sortlab::GeneratorConfig config;
-        config.size = 1000;
-        return sortlab::ArrayGenerator::generate(config).size();
-    });
-    const auto generated = static_cast<qulonglong>(future.result());
-
-#ifdef SORTLAB_HAS_MULTIMEDIA
-    const QString audio = QStringLiteral("Qt Multimedia");
-#else
-    const QString audio = QStringLiteral("резервный (winmm / заглушка)");
-#endif
-
-    auto* info = new QLabel(QStringLiteral("SortLab — каркас этапа 1\nQt %1, звук: %2\n"
-                                           "Тестовый массив: %3 элементов")
-                                .arg(QString::fromLatin1(qVersion()), audio)
-                                .arg(generated),
-                            central);
-    info->setAlignment(Qt::AlignCenter);
-    layout->addWidget(info);
-
+    auto* lay = new QVBoxLayout(central);
+    lay->setContentsMargins(10, 8, 10, 10);
+    lay->addWidget(tabs_);
     setCentralWidget(central);
-    resize(640, 400);
+
+    const QSettings settings(QStringLiteral("SortLab"), QStringLiteral("SortLab"));
+    const auto saved = static_cast<ThemeMode>(
+        settings.value(QStringLiteral("theme"), static_cast<int>(ThemeMode::Dark)).toInt());
+    applyTheme(saved == ThemeMode::Light ? ThemeMode::Light : ThemeMode::Dark);
+
+    connect(themeCombo_, &QComboBox::currentIndexChanged, this, [this](int) {
+        const auto mode = static_cast<ThemeMode>(themeCombo_->currentData().toInt());
+        applyTheme(mode);
+        QSettings s(QStringLiteral("SortLab"), QStringLiteral("SortLab"));
+        s.setValue(QStringLiteral("theme"), static_cast<int>(mode));
+    });
+
+    resize(1280, 780);
+    setMinimumSize(980, 620);
+}
+
+void MainWindow::applyTheme(ThemeMode mode) {
+    mode_ = mode;
+    const ThemePalette palette = Theme::paletteFor(mode);
+    QApplication::setPalette(Theme::makeQPalette(palette));
+    qApp->setStyleSheet(Theme::makeStyleSheet(palette));
+    visualization_->setThemePalette(palette);
+
+    const int idx = themeCombo_->findData(static_cast<int>(mode));
+    if (idx >= 0 && idx != themeCombo_->currentIndex()) {
+        QSignalBlocker b(themeCombo_);
+        themeCombo_->setCurrentIndex(idx);
+    }
+}
+
+bool MainWindow::runSelfCheck(QString* error) { return visualization_->selfCheck(error); }
+
+void MainWindow::showPreview(int rendererIndex, double progress) {
+    visualization_->showPreview(rendererIndex, progress);
 }

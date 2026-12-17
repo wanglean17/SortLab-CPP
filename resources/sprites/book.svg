@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 120">
+  <!-- Book: flat vector, 2px outline, teal / cream / gold -->
+  <rect x="22" y="14" width="68" height="98" rx="4" fill="#FEF3C7" stroke="#0F172A" stroke-width="2"/>
+  <line x1="84" y1="22" x2="84" y2="108" stroke="#0F172A" stroke-width="1.5"/>
+  <line x1="78" y1="22" x2="78" y2="108" stroke="#0F172A" stroke-width="1.5"/>
+  <rect x="12" y="8" width="70" height="100" rx="4" fill="#0D9488" stroke="#0F172A" stroke-width="2"/>
+  <rect x="12" y="8" width="12" height="100" rx="4" fill="#0F766E" stroke="#0F172A" stroke-width="2"/>
+  <rect x="34" y="24" width="38" height="24" rx="3" fill="#FBBF24" stroke="#0F172A" stroke-width="2"/>
+  <line x1="40" y1="32" x2="66" y2="32" stroke="#0F172A" stroke-width="2" stroke-linecap="round"/>
+  <line x1="40" y1="40" x2="58" y2="40" stroke="#0F172A" stroke-width="2" stroke-linecap="round"/>
+  <line x1="36" y1="64" x2="70" y2="64" stroke="#F8FAFC" stroke-width="2" stroke-linecap="round"/>
+  <line x1="36" y1="74" x2="62" y2="74" stroke="#F8FAFC" stroke-width="2" stroke-linecap="round"/>
+  <polygon points="58,108 70,108 70,118 64,113 58,118" fill="#DC2626" stroke="#0F172A" stroke-width="2" stroke-linejoin="round"/>
+</svg>
