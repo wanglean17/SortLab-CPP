@@ -7,6 +7,7 @@
 
 class QComboBox;
 class QTabWidget;
+class RaceWidget;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -27,5 +28,6 @@ private:
     QTabWidget* tabs_ = nullptr;
     QComboBox* themeCombo_ = nullptr;
     VisualizationTab* visualization_ = nullptr;
+    RaceWidget* race_ = nullptr;
     ThemeMode mode_ = ThemeMode::Dark;
 };

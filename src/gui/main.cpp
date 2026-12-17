@@ -11,7 +11,7 @@
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("SortLab"));
-    QApplication::setApplicationVersion(QStringLiteral("0.4.5"));
+    QApplication::setApplicationVersion(QStringLiteral("0.5.0"));
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
 
     QCommandLineParser parser;
@@ -22,8 +22,16 @@ int main(int argc, char* argv[]) {
                                   QStringLiteral("file"));
     const QCommandLineOption theme(QStringLiteral("theme"), QStringLiteral("light | dark."),
                                    QStringLiteral("mode"));
-    const QCommandLineOption view(QStringLiteral("view"), QStringLiteral("0 bars | 1 sprites | 2 scatter."),
+    const QCommandLineOption tab(QStringLiteral("tab"), QStringLiteral("vis | race."),
+                                 QStringLiteral("name"), QStringLiteral("vis"));
+    const QCommandLineOption view(QStringLiteral("view"),
+                                  QStringLiteral("0 bars | 1 sprites | 2 scatter | 3 image."),
                                   QStringLiteral("index"), QStringLiteral("0"));
+    const QCommandLineOption sizeOpt(QStringLiteral("size"), QStringLiteral("Array size n."),
+                                     QStringLiteral("n"), QStringLiteral("-1"));
+    const QCommandLineOption raceLayout(QStringLiteral("race-layout"),
+                                        QStringLiteral("1x2 | 1x4 | 2x2."), QStringLiteral("grid"),
+                                        QStringLiteral("2x2"));
     const QCommandLineOption progress(QStringLiteral("progress"), QStringLiteral("Playback position 0..1."),
                                       QStringLiteral("fraction"), QStringLiteral("0.5"));
     const QCommandLineOption algo(QStringLiteral("algo"), QStringLiteral("Algorithm id (e.g. heap, radix)."),
@@ -38,7 +46,8 @@ int main(int argc, char* argv[]) {
                                   QStringLiteral("mode"), QStringLiteral("pseudo"));
     const QCommandLineOption midSwap(QStringLiteral("mid-swap"),
                                      QStringLiteral("Freeze at a Swap event at t = 0.5."));
-    parser.addOptions({smoke, shot, theme, view, progress, algo, dist, sprite, stability, code, midSwap});
+    parser.addOptions(
+        {smoke, shot, theme, tab, view, sizeOpt, raceLayout, progress, algo, dist, sprite, stability, code, midSwap});
     parser.process(app);
 
     MainWindow window;
@@ -63,7 +72,9 @@ int main(int argc, char* argv[]) {
     window.show();
     if (parser.isSet(shot)) {
         PreviewOptions opts;
+        opts.tabIndex = (parser.value(tab) == QStringLiteral("race")) ? 1 : 0;
         opts.rendererIndex = parser.value(view).toInt();
+        opts.size = parser.value(sizeOpt).toInt();
         opts.progress = parser.value(progress).toDouble();
         opts.algoId = parser.value(algo);
         opts.distIndex = parser.value(dist).toInt();
@@ -71,6 +82,8 @@ int main(int argc, char* argv[]) {
         opts.showStability = parser.isSet(stability);
         opts.cppMode = (parser.value(code) == QStringLiteral("cpp"));
         opts.midSwap = parser.isSet(midSwap);
+        const QString rl = parser.value(raceLayout);
+        opts.raceLayout = (rl == QStringLiteral("1x2")) ? 0 : ((rl == QStringLiteral("1x4")) ? 1 : 2);
         window.showPreview(opts);
         const QString path = parser.value(shot);
         QTimer::singleShot(250, &app, [&window, path] {

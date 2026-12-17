@@ -6,8 +6,12 @@ qt_standard_project_setup()
 
 qt_add_executable(sortlab_gui WIN32
     main.cpp
+    AudioEngine.h
+    AudioEngine.cpp
     MainWindow.h
     MainWindow.cpp
+    RaceWidget.h
+    RaceWidget.cpp
     Theme.h
     Theme.cpp
     VisualCanvas.h
@@ -18,6 +22,8 @@ qt_add_executable(sortlab_gui WIN32
     renderers/ISortRenderer.cpp
     renderers/BarRenderer.h
     renderers/BarRenderer.cpp
+    renderers/ImageSortRenderer.h
+    renderers/ImageSortRenderer.cpp
     renderers/SpriteRenderer.h
     renderers/SpriteRenderer.cpp
     renderers/ScatterSpectrumRenderer.h

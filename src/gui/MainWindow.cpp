@@ -9,6 +9,7 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#include "RaceWidget.h"
 #include "VisualizationTab.h"
 
 namespace {
@@ -36,10 +37,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     tabs_ = new QTabWidget(this);
     visualization_ = new VisualizationTab(tabs_);
+    race_ = new RaceWidget(tabs_);
     tabs_->addTab(visualization_, QStringLiteral("Визуализация"));
-    tabs_->addTab(makeStubTab(QStringLiteral("Гонка алгоритмов"),
-                              QStringLiteral("Будет реализовано на Этапе 5"), tabs_),
-                  QStringLiteral("Гонка алгоритмов"));
+    tabs_->addTab(race_, QStringLiteral("Гонка алгоритмов"));
     tabs_->addTab(makeStubTab(QStringLiteral("Бенчмаркинг"),
                               QStringLiteral("Будет реализовано на Этапе 6"), tabs_),
                   QStringLiteral("Бенчмаркинг"));
@@ -75,6 +75,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         QSettings s(QStringLiteral("SortLab"), QStringLiteral("SortLab"));
         s.setValue(QStringLiteral("theme"), static_cast<int>(mode));
     });
+    connect(tabs_, &QTabWidget::currentChanged, this, [this](int index) {
+        if (index != 0) visualization_->silenceAudio();
+        if (index != 1) race_->pauseRace();
+    });
 
     resize(1280, 780);
     setMinimumSize(980, 620);
@@ -86,6 +90,7 @@ void MainWindow::applyTheme(ThemeMode mode) {
     QApplication::setPalette(Theme::makeQPalette(palette));
     qApp->setStyleSheet(Theme::makeStyleSheet(palette));
     visualization_->setThemePalette(palette);
+    race_->setThemePalette(palette);
 
     const int idx = themeCombo_->findData(static_cast<int>(mode));
     if (idx >= 0 && idx != themeCombo_->currentIndex()) {
@@ -94,8 +99,18 @@ void MainWindow::applyTheme(ThemeMode mode) {
     }
 }
 
-bool MainWindow::runSelfCheck(QString* error) { return visualization_->selfCheck(error); }
+bool MainWindow::runSelfCheck(QString* error) {
+    if (!visualization_->selfCheck(error)) return false;
+    if (!race_->selfCheck(error)) return false;
+    return true;
+}
 
 void MainWindow::showPreview(const PreviewOptions& opts) {
-    visualization_->showPreview(opts);
+    if (opts.tabIndex == 1) {
+        tabs_->setCurrentWidget(race_);
+        race_->showPreview(static_cast<RaceLayout>(opts.raceLayout), opts.progress);
+    } else {
+        tabs_->setCurrentWidget(visualization_);
+        visualization_->showPreview(opts);
+    }
 }

@@ -24,23 +24,28 @@ class QSlider;
 class QSpinBox;
 class QSplitter;
 class QToolButton;
+class AudioEngine;
 class VisualCanvas;
 class ISortRenderer;
 class SpriteRenderer;
+class ImageSortRenderer;
 
 namespace sortlab {
 class ISortAlgorithm;
 }
 
 struct PreviewOptions {
+    int tabIndex = 0;         // 0 = Visualization, 1 = Race
     int rendererIndex = 0;
     int spriteIndex = -1;     // -1 = keep default
     int distIndex = -1;       // -1 = keep default
+    int size = -1;            // -1 = keep default
     QString algoId;           // empty = keep default
     bool showStability = false;
     bool cppMode = false;
     bool midSwap = false;     // freeze at a Swap event with animation t = 0.5
     double progress = 0.5;
+    int raceLayout = 2;       // 0 = 1x2, 1 = 1x4, 2 = 2x2
 };
 
 // "Визуализация" tab: parameters | canvas + Time Machine player + counters | X-ray panel.
@@ -59,6 +64,7 @@ public:
 
     // Reproducible snapshot state for `SortLab.exe --screenshot`.
     void showPreview(const PreviewOptions& opts);
+    void silenceAudio();
 
 private slots:
     void onGenerate();
@@ -66,6 +72,7 @@ private slots:
     void onRandomData();
     void onManualInput();
     void onLoadFile();
+    void onLoadImage();
     void onAlgorithmChanged();
     void onRendererChanged();
     void onPlayPause();
@@ -75,6 +82,8 @@ private slots:
     void onTick();
     void onTimelineMoved(int position);
     void onSpeedChanged();
+    void onSoundToggled(bool checked);
+    void onVolumeChanged(int value);
     void onCodeModeChanged();
     void onToggleXray(bool visible);
 
@@ -105,6 +114,8 @@ private:
     const sortlab::SortEvent* advanceForward(bool animate, int swapMs, int writeMs);
     bool retreatBackward(bool animate, int swapMs, int writeMs);
     void refreshActivity();
+    void playEventSound(const sortlab::SortEvent* ev);
+    void updateSoundUi();
     [[nodiscard]] double stepsPerSecond() const;
 
     // data
@@ -127,6 +138,8 @@ private:
     std::unique_ptr<ISortRenderer> barRenderer_;
     std::unique_ptr<SpriteRenderer> spriteRenderer_;
     std::unique_ptr<ISortRenderer> scatterRenderer_;
+    std::unique_ptr<ImageSortRenderer> imageRenderer_;
+    AudioEngine* audio_ = nullptr;
 
     // parameters
     QComboBox* algoCombo_ = nullptr;
@@ -141,6 +154,7 @@ private:
     QSpinBox* seedSpin_ = nullptr;
     QComboBox* rendererCombo_ = nullptr;
     QComboBox* spriteCombo_ = nullptr;
+    QPushButton* loadImageBtn_ = nullptr;
     QCheckBox* stabilityCheck_ = nullptr;
     QFormLayout* viewForm_ = nullptr;
 
@@ -156,6 +170,9 @@ private:
     QLabel* stepLabel_ = nullptr;
     QSlider* speedSlider_ = nullptr;
     QLabel* speedLabel_ = nullptr;
+    QToolButton* soundBtn_ = nullptr;
+    QSlider* volumeSlider_ = nullptr;
+    QLabel* volumeLabel_ = nullptr;
     QToolButton* xrayToggle_ = nullptr;
     QLabel* compareValue_ = nullptr;
     QLabel* swapValue_ = nullptr;

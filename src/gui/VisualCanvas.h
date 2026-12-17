@@ -25,6 +25,7 @@ public:
     void setLog(const sortlab::EventLog* log) { log_ = log; update(); }
     void setValueRange(int minValue, int maxValue);
     void setShowStability(bool on);
+    void setCompactMode(bool compact);
     void setActivity(Activity activity) { activity_ = activity; }
     void setStatusBanner(const QString& text, const QColor& markerColor);
 
@@ -35,7 +36,9 @@ public:
     void setSwapAnimationPreview(int a, int b, double t);
     void stopAnimation();
 
-    [[nodiscard]] QSize minimumSizeHint() const override { return {360, 260}; }
+    [[nodiscard]] QSize minimumSizeHint() const override {
+        return compact_ ? QSize{160, 110} : QSize{360, 260};
+    }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -52,6 +55,7 @@ private:
     int minValue_ = 0;
     int maxValue_ = 0;
     bool showStability_ = false;
+    bool compact_ = false;
     Activity activity_ = Activity::None;
     QString statusText_ = QStringLiteral("Готово к запуску");
     QColor statusColor_ = palette_.normal;

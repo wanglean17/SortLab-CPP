@@ -168,6 +168,12 @@ QFrame#banner { background: @bannerBg@; border: 1px solid @compare@; border-radi
 QFrame#metricCard { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
 QFrame#playerBar { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
 QFrame#xrayPanel { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
+QFrame#raceToolbar { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
+QFrame#raceCard { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
+QProgressBar { background: @base@; border: 1px solid @border@; border-radius: 4px; text-align: center;
+               min-height: 8px; max-height: 8px; }
+QProgressBar::chunk { background: @accent@; border-radius: 3px; }
+QProgressBar[finished="true"]::chunk { background: @sorted@; }
 QLabel#metricValue { font-size: 18px; font-weight: 700; }
 QLabel#metricTitle { color: @muted@; font-size: 11px; }
 QLabel#metricSub { color: @muted@; font-size: 10px; }
@@ -188,6 +194,7 @@ QPlainTextEdit#codeView { font-family: "Cascadia Mono", Consolas, "Courier New",
         {QStringLiteral("accentHover"), p.accent.lighter(112).name()},
         {QStringLiteral("accentSoft"), rgba(p.accent, 55)},
         {QStringLiteral("compare"), p.compare.name()},
+        {QStringLiteral("sorted"), p.sorted.name()},
         {QStringLiteral("bannerBg"), rgba(p.compare, 36)},
     };
     for (auto it = tokens.cbegin(); it != tokens.cend(); ++it) {

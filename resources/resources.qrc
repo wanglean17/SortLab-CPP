@@ -8,5 +8,7 @@
         <file>icons/chevron-up.svg</file>
         <file>icons/chevron-down.svg</file>
         <file>icons/dice.svg</file>
+        <file>icons/volume-on.svg</file>
+        <file>icons/volume-off.svg</file>
     </qresource>
 </RCC>

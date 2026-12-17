@@ -45,6 +45,13 @@ void VisualCanvas::setShowStability(bool on) {
     update();
 }
 
+void VisualCanvas::setCompactMode(bool compact) {
+    compact_ = compact;
+    setMinimumHeight(compact ? 110 : 240);
+    updateGeometry();
+    update();
+}
+
 void VisualCanvas::setStatusBanner(const QString& text, const QColor& markerColor) {
     statusText_ = text;
     statusColor_ = markerColor;
@@ -163,7 +170,8 @@ void VisualCanvas::paintEvent(QPaintEvent*) {
     p.save();
     p.setClipRect(r.adjusted(1, 1, -1, -1));
 
-    const QRectF contentArea = r.adjusted(0.0, kTopBannerZone, 0.0, 0.0);
+    const double topZone = compact_ ? 4.0 : kTopBannerZone;
+    const QRectF contentArea = r.adjusted(0.0, topZone, 0.0, 0.0);
     RenderContext ctx;
     ctx.state = &log_->state();
     ctx.palette = &palette_;
@@ -175,6 +183,8 @@ void VisualCanvas::paintEvent(QPaintEvent*) {
     ctx.writeAnimation = writeAnim_;
     renderer_->paint(p, contentArea, ctx);
 
-    paintStatusBanner(p, r);
+    if (!compact_) {
+        paintStatusBanner(p, r);
+    }
     p.restore();
 }

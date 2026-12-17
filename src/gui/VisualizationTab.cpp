@@ -33,10 +33,12 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include "AudioEngine.h"
 #include "VisualCanvas.h"
 #include "core/ArrayGenerator.h"
 #include "core/algorithms/AlgorithmRegistry.h"
 #include "renderers/BarRenderer.h"
+#include "renderers/ImageSortRenderer.h"
 #include "renderers/ScatterSpectrumRenderer.h"
 #include "renderers/SpriteRenderer.h"
 
@@ -135,7 +137,9 @@ VisualizationTab::VisualizationTab(QWidget* parent)
     : QWidget(parent),
       barRenderer_(std::make_unique<BarRenderer>()),
       spriteRenderer_(std::make_unique<SpriteRenderer>()),
-      scatterRenderer_(std::make_unique<ScatterSpectrumRenderer>()) {
+      scatterRenderer_(std::make_unique<ScatterSpectrumRenderer>()),
+      imageRenderer_(std::make_unique<ImageSortRenderer>()),
+      audio_(new AudioEngine(this)) {
     buildUi();
 
     connect(&timer_, &QTimer::timeout, this, &VisualizationTab::onTick);
@@ -284,14 +288,18 @@ QWidget* VisualizationTab::buildParamsPanel() {
     rendererCombo_->addItem(barRenderer_->displayName());
     rendererCombo_->addItem(spriteRenderer_->displayName());
     rendererCombo_->addItem(scatterRenderer_->displayName());
+    rendererCombo_->addItem(imageRenderer_->displayName());
     spriteCombo_ = new QComboBox(viewBox);
     for (int i = 0; i < SpriteRenderer::SpriteCount; ++i) {
         spriteCombo_->addItem(SpriteRenderer::spriteName(i));
     }
+    loadImageBtn_ = new QPushButton(QStringLiteral("Загрузить изображение…"), viewBox);
+    loadImageBtn_->setToolTip(QStringLiteral("Текущее изображение: %1").arg(imageRenderer_->imageTitle()));
     stabilityCheck_ = new QCheckBox(QStringLiteral("Показать устойчивость"), viewBox);
     stabilityCheck_->setToolTip(QStringLiteral("Цветная метка и номер originalIndex под каждым элементом"));
     viewForm_->addRow(QStringLiteral("Вид"), rendererCombo_);
     viewForm_->addRow(QStringLiteral("Спрайт"), spriteCombo_);
+    viewForm_->addRow(loadImageBtn_);
     viewForm_->addRow(stabilityCheck_);
     lay->addWidget(viewBox);
     lay->addStretch(1);
@@ -317,9 +325,10 @@ QWidget* VisualizationTab::buildParamsPanel() {
         spriteRenderer_->setSprite(index);
         canvas_->update();
     });
+    connect(loadImageBtn_, &QPushButton::clicked, this, &VisualizationTab::onLoadImage);
     connect(stabilityCheck_, &QCheckBox::toggled, this, [this](bool on) {
         const int idx = rendererCombo_->currentIndex();
-        canvas_->setShowStability((idx == 0 || idx == 1) && on);
+        canvas_->setShowStability((idx == 0 || idx == 1 || idx == 3) && on);
     });
     return panel;
 }
@@ -392,16 +401,39 @@ QWidget* VisualizationTab::buildCenterPanel() {
     playerLay->addLayout(row2);
 
     auto* row3 = new QHBoxLayout;
+    row3->setSpacing(8);
     speedSlider_ = new QSlider(Qt::Horizontal, player);
     speedSlider_->setRange(0, 100);
     speedSlider_->setValue(50);
-    speedSlider_->setMaximumWidth(260);
+    speedSlider_->setMaximumWidth(220);
     speedLabel_ = new QLabel(player);
-    speedLabel_->setMinimumWidth(110);
+    speedLabel_->setMinimumWidth(88);
+
+    soundBtn_ = new QToolButton(player);
+    soundBtn_->setCheckable(true);
+    soundBtn_->setChecked(false);
+    soundBtn_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    soundBtn_->setIconSize(QSize(15, 15));
+    soundBtn_->setText(QStringLiteral("Звук"));
+
+    volumeSlider_ = new QSlider(Qt::Horizontal, player);
+    volumeSlider_->setRange(0, 100);
+    volumeSlider_->setValue(45);
+    volumeSlider_->setMinimumWidth(76);
+    volumeSlider_->setMaximumWidth(104);
+    volumeSlider_->setToolTip(QStringLiteral("Громкость сонификации"));
+    volumeLabel_ = new QLabel(QStringLiteral("45%"), player);
+    volumeLabel_->setObjectName(QStringLiteral("hint"));
+    volumeLabel_->setMinimumWidth(34);
+    volumeLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+
     row3->addWidget(new QLabel(QStringLiteral("Скорость"), player));
-    row3->addWidget(speedSlider_);
+    row3->addWidget(speedSlider_, 1);
     row3->addWidget(speedLabel_);
-    row3->addStretch(1);
+    row3->addSpacing(8);
+    row3->addWidget(soundBtn_);
+    row3->addWidget(volumeSlider_);
+    row3->addWidget(volumeLabel_);
     playerLay->addLayout(row3);
     lay->addWidget(player);
 
@@ -423,8 +455,11 @@ QWidget* VisualizationTab::buildCenterPanel() {
     connect(resetBtn_, &QPushButton::clicked, this, &VisualizationTab::onReset);
     connect(timeline_, &QSlider::valueChanged, this, &VisualizationTab::onTimelineMoved);
     connect(speedSlider_, &QSlider::valueChanged, this, &VisualizationTab::onSpeedChanged);
+    connect(soundBtn_, &QToolButton::toggled, this, &VisualizationTab::onSoundToggled);
+    connect(volumeSlider_, &QSlider::valueChanged, this, &VisualizationTab::onVolumeChanged);
     connect(xrayToggle_, &QToolButton::toggled, this, &VisualizationTab::onToggleXray);
     onSpeedChanged();
+    updateSoundUi();
     return panel;
 }
 
@@ -513,6 +548,7 @@ void VisualizationTab::updateLegend() {
 
 void VisualizationTab::setItemsFromValues(const std::vector<int>& values) {
     initial_ = ArrayGenerator::toItems(values);
+    imageRenderer_->setReferenceItems(initial_);
     const auto [mn, mx] = std::minmax_element(values.begin(), values.end());
     minValue_ = values.empty() ? 0 : *mn;
     maxValue_ = values.empty() ? 0 : *mx;
@@ -550,8 +586,9 @@ void VisualizationTab::onRandomSeed() {
 void VisualizationTab::onRandomData() {
     auto* rng = QRandomGenerator::global();
     const int distIdx = rng->bounded(distCombo_->count());
-    const bool isSpriteMode = (rendererCombo_->currentIndex() == 1);
-    const int n = isSpriteMode ? rng->bounded(10, 21) : rng->bounded(10, 41);
+    const int viewIdx = rendererCombo_->currentIndex();
+    const int n = (viewIdx == 1) ? rng->bounded(10, 21)
+                                 : (viewIdx == 3 ? rng->bounded(24, 65) : rng->bounded(10, 41));
 
     int minVal = 0;
     int maxVal = 60;
@@ -631,6 +668,20 @@ void VisualizationTab::onLoadFile() {
     setItemsFromValues(r.values);
 }
 
+void VisualizationTab::onLoadImage() {
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("Загрузить изображение для сортировки"), QString(),
+        QStringLiteral("Изображения (*.png *.jpg *.jpeg *.bmp *.webp);;Все файлы (*)"));
+    if (path.isEmpty()) return;
+    QString err;
+    if (!imageRenderer_->loadImage(path, &err)) {
+        QMessageBox::warning(this, QStringLiteral("Загрузка изображения"), err);
+        return;
+    }
+    loadImageBtn_->setToolTip(QStringLiteral("Текущее изображение: %1").arg(imageRenderer_->imageTitle()));
+    canvas_->update();
+}
+
 // ---------------------------------------------------------------------------------------------
 // Recording
 // ---------------------------------------------------------------------------------------------
@@ -645,6 +696,7 @@ ISortRenderer* VisualizationTab::currentRenderer() const {
     switch (rendererCombo_->currentIndex()) {
         case 1: return spriteRenderer_.get();
         case 2: return scatterRenderer_.get();
+        case 3: return imageRenderer_.get();
         default: return barRenderer_.get();
     }
 }
@@ -720,12 +772,13 @@ void VisualizationTab::onRendererChanged() {
     const int idx = rendererCombo_->currentIndex();
     canvas_->setRenderer(currentRenderer());
     viewForm_->setRowVisible(spriteCombo_, idx == 1);
-    const bool supportsStability = (idx == 0 || idx == 1);
+    viewForm_->setRowVisible(loadImageBtn_, idx == 3);
+    const bool supportsStability = (idx == 0 || idx == 1 || idx == 3);
     stabilityCheck_->setEnabled(supportsStability);
     stabilityCheck_->setToolTip(
         supportsStability
             ? QStringLiteral("Цветная метка и номер originalIndex под каждым элементом")
-            : QStringLiteral("Доступно для видов «Столбцы» и «SVG-спрайты»"));
+            : QStringLiteral("Доступно для столбцов, спрайтов и сортировки изображения"));
     canvas_->setShowStability(supportsStability && stabilityCheck_->isChecked());
     if (idx == 1) bannerDismissed_ = false;
     updateBanner();
@@ -761,6 +814,49 @@ void VisualizationTab::onSpeedChanged() {
     const double rate = stepsPerSecond();
     speedLabel_->setText(QStringLiteral("%1 шаг./с").arg(rate, 0, 'f', rate < 10 ? 1 : 0));
     if (timer_.isActive()) timer_.setInterval(timerIntervalFor(rate));
+}
+
+void VisualizationTab::onSoundToggled(bool checked) {
+    audio_->setEnabled(checked);
+    updateSoundUi();
+}
+
+void VisualizationTab::onVolumeChanged(int value) {
+    const int clamped = std::clamp(value, 0, 100);
+    audio_->setVolume(static_cast<double>(clamped) / 100.0);
+    volumeLabel_->setText(QStringLiteral("%1%").arg(clamped));
+}
+
+void VisualizationTab::updateSoundUi() {
+    const bool supported = AudioEngine::isCompiledWithMultimedia();
+    const bool available = audio_->isAvailable();
+    const bool enabled = audio_->isEnabled();
+    {
+        QSignalBlocker b(soundBtn_);
+        soundBtn_->setChecked(enabled);
+    }
+    soundBtn_->setEnabled(supported && available);
+    volumeSlider_->setEnabled(supported && available);
+    soundBtn_->setIcon(QIcon(enabled ? QStringLiteral(":/icons/volume-on.svg")
+                                     : QStringLiteral(":/icons/volume-off.svg")));
+    soundBtn_->setToolTip(audio_->statusTooltip());
+}
+
+void VisualizationTab::silenceAudio() {
+    if (audio_ != nullptr) audio_->silence();
+}
+
+void VisualizationTab::playEventSound(const SortEvent* ev) {
+    if (ev == nullptr || audio_ == nullptr || !audio_->isEnabled()) return;
+    const auto& items = log_.state().items;
+    auto validIdx = [&](int idx) { return idx >= 0 && static_cast<std::size_t>(idx) < items.size(); };
+    if (ev->type == SortEventType::Compare && validIdx(ev->a)) {
+        audio_->playValue(items[static_cast<std::size_t>(ev->a)].value, minValue_, maxValue_, false);
+    } else if (ev->type == SortEventType::Swap && validIdx(ev->a)) {
+        audio_->playValue(items[static_cast<std::size_t>(ev->a)].value, minValue_, maxValue_, true);
+    } else if (ev->type == SortEventType::Write) {
+        audio_->playValue(ev->item.value, minValue_, maxValue_, true);
+    }
 }
 
 void VisualizationTab::resetStopwatch() {
@@ -803,6 +899,7 @@ void VisualizationTab::setPlaying(bool playing) {
         }
         stopwatchTimer_.stop();
         timer_.stop();
+        silenceAudio();
     }
     playBtn_->setText(playing ? QStringLiteral("Пауза") : QStringLiteral("Старт"));
     updateTimeDisplay();
@@ -903,19 +1000,23 @@ void VisualizationTab::onTick() {
         timer_.setInterval(baseInterval);
     }
 
+    playEventSound(lastMajor);
     refresh();
     if (log_.atEnd()) setPlaying(false);
 }
 
 void VisualizationTab::onStepForward() {
     setPlaying(false);
-    advanceForward(true, kStepSwapAnimMs, kStepWriteAnimMs);
+    const SortEvent* ev = advanceForward(true, kStepSwapAnimMs, kStepWriteAnimMs);
+    playEventSound(ev);
     refresh();
 }
 
 void VisualizationTab::onStepBackward() {
     setPlaying(false);
-    retreatBackward(true, kStepSwapAnimMs, kStepWriteAnimMs);
+    if (retreatBackward(true, kStepSwapAnimMs, kStepWriteAnimMs)) {
+        playEventSound(log_.lastApplied());
+    }
     refresh();
 }
 
@@ -1127,8 +1228,16 @@ void VisualizationTab::showPreview(const PreviewOptions& opts) {
             }
         }
     }
+    bool needRegen = false;
     if (opts.distIndex >= 0 && opts.distIndex < distCombo_->count()) {
         distCombo_->setCurrentIndex(opts.distIndex);
+        needRegen = true;
+    }
+    if (opts.size >= kMinElements && opts.size <= kMaxElements) {
+        sizeSpin_->setValue(opts.size);
+        needRegen = true;
+    }
+    if (needRegen) {
         onGenerate();
     }
     rendererCombo_->setCurrentIndex(std::clamp(opts.rendererIndex, 0, rendererCombo_->count() - 1));
@@ -1214,8 +1323,9 @@ bool VisualizationTab::selfCheck(QString* error) {
         if (log.state().items != initial) return fail(QStringLiteral("%1: шаг назад не восстановил массив").arg(name));
     }
 
-    // Draw every strategy once (also covers SVG loading from the Qt resources).
+    // Draw every strategy once (also covers SVG loading from Qt resources & ImageSortRenderer).
     if (!spriteRenderer_->allSpritesValid()) return fail(QStringLiteral("SVG-спрайты не загружены из ресурсов"));
+    if (!imageRenderer_->hasValidImage()) return fail(QStringLiteral("ImageSortRenderer: нет тестового изображения"));
     const int savedRenderer = rendererCombo_->currentIndex();
     if (!log_.empty()) {
         log_.seek(log_.size() / 2);
@@ -1223,10 +1333,40 @@ bool VisualizationTab::selfCheck(QString* error) {
             rendererCombo_->setCurrentIndex(i);
             if (canvas_->grab().isNull()) return fail(QStringLiteral("рендерер %1 не отрисовался").arg(i));
         }
+        // Explicitly test ImageSortRenderer with duplicates, negative values and stability strip.
+        {
+            const int savedSize = sizeSpin_->value();
+            const int savedDist = distCombo_->currentIndex();
+            const bool savedStab = stabilityCheck_->isChecked();
+            distCombo_->setCurrentIndex(4);  // ManyDuplicates
+            sizeSpin_->setValue(32);
+            onGenerate();
+            rendererCombo_->setCurrentIndex(3);
+            stabilityCheck_->setChecked(true);
+            if (!log_.empty()) log_.seek(log_.size() / 2);
+            refresh();
+            if (canvas_->grab().isNull()) {
+                return fail(QStringLiteral("ImageSortRenderer не отрисовался с дубликатами и устойчивостью"));
+            }
+            stabilityCheck_->setChecked(savedStab);
+            distCombo_->setCurrentIndex(savedDist);
+            sizeSpin_->setValue(savedSize);
+            onGenerate();
+        }
         log_.rewind();
     }
     rendererCombo_->setCurrentIndex(savedRenderer);
     refresh();
+
+    // AudioEngine safe initialization in Mute mode + pure PCM synthesis check.
+    {
+        AudioEngine probe;
+        if (probe.isEnabled()) return fail(QStringLiteral("AudioEngine должен стартовать в режиме Mute"));
+        probe.setVolume(0.5);
+        probe.playValue(10, -25, 75, true);  // Must remain silent and never crash in Mute mode.
+        const QByteArray pcm = AudioEngine::synthesizePulsePcm(440.0, 44100, 40, 0.6, true);
+        if (pcm.isEmpty()) return fail(QStringLiteral("AudioEngine: пустой PCM-буфер"));
+    }
 
     // Player round trip: N steps forward, N steps back must restore the initial array.
     if (!log_.empty()) {
