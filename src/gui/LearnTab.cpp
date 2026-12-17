@@ -1,7 +1,9 @@
 #include "LearnTab.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <utility>
 
 #include <QAbstractItemView>
 #include <QComboBox>
@@ -11,7 +13,9 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QFrame>
+#include <QGridLayout>
 #include <QGroupBox>
+#include <QHideEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QJsonArray>
@@ -22,15 +26,20 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QProgressBar>
+#include <QRandomGenerator>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QStyle>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include "VisualCanvas.h"
+#include "core/ArrayGenerator.h"
 #include "core/algorithms/AlgorithmRegistry.h"
+#include "renderers/BarRenderer.h"
 
 namespace {
 
@@ -154,6 +163,43 @@ QFrame* makeInfoBadgeCard(const QString& title, QLabel** outValue, QWidget* pare
     return card;
 }
 
+// "Guess the algorithm": visually distinguishable pool and short descriptions of each
+// algorithm's animation "handwriting" (revealed only after the answer).
+struct GuessSignature {
+    const char* id;
+    const char* text;
+};
+
+constexpr std::array<GuessSignature, 10> kGuessPool{{
+    {"bubble", "Соседние элементы сравниваются парами, самые большие «всплывают» к правому краю; "
+               "отсортированный хвост справа растёт на один элемент за проход, обменов очень много."},
+    {"selection", "Длинный просмотр неотсортированной части в поисках минимума, затем один обмен; "
+                  "отсортированный префикс растёт слева, а обменов совсем немного."},
+    {"insertion", "Отсортированный префикс слева; очередной элемент сдвигается влево, пока не найдёт "
+                  "своё место, — как раскладка карт в руке."},
+    {"merge", "Работа идёт блоками: значения переписываются во вспомогательный буфер и обратно, "
+              "размер упорядоченных блоков удваивается; почти нет обменов, только записи."},
+    {"quick", "Выбирается опорный элемент, массив делится на «меньше» и «больше», диапазоны "
+              "быстро сужаются рекурсивно; обмены идут с обоих концов навстречу друг другу."},
+    {"heap", "Сначала массив перестраивается в кучу, затем максимум уходит в конец; элементы "
+             "«прыгают» далеко по индексам (i → 2i+1), картина выглядит хаотичной до самого финала."},
+    {"cocktail", "Как пузырёк, но проходы идут туда и обратно: отсортированные участки растут "
+                 "одновременно с левого и правого краёв."},
+    {"gnome", "Единственный «гном» идёт вперёд, при нарушении порядка меняет пару и шагает назад, "
+              "затем снова вперёд: курсор постоянно качается на месте."},
+    {"shell", "Сначала сравниваются и переставляются элементы на большом расстоянии, шаг (gap) "
+              "постепенно уменьшается до 1; массив «грубо» упорядочивается, финал — почти вставки."},
+    {"radix", "Почти нет сравнений элементов: массив перезаписывается целиком проход за проходом "
+              "по разрядам числа, порядок проявляется только в самых последних проходах."},
+}};
+
+const char* guessSignatureFor(const std::string& id) {
+    for (const GuessSignature& s : kGuessPool) {
+        if (id == s.id) return s.text;
+    }
+    return "";
+}
+
 void repolish(QWidget* w) {
     if (w == nullptr) return;
     w->style()->unpolish(w);
@@ -163,14 +209,37 @@ void repolish(QWidget* w) {
 
 }  // namespace
 
-LearnTab::LearnTab(QWidget* parent) : QWidget(parent) {
+LearnTab::LearnTab(QWidget* parent)
+    : QWidget(parent), guessRenderer_(std::make_unique<BarRenderer>()) {
     loadExternalOrEmbeddedData();
+    guessTimer_.setInterval(16);
+    connect(&guessTimer_, &QTimer::timeout, this, &LearnTab::onGuessTick);
     buildUi();
 
     rebuildGuideList();
     populateMatrixTable();
     rebuildQuizDots();
     refreshQuizView();
+    guessNewRound();
+    guessSetPlaying(false);
+}
+
+LearnTab::~LearnTab() {
+    guessTimer_.stop();
+    guessTimer_.disconnect(this);
+    if (guessCanvas_ != nullptr) {
+        guessCanvas_->setLog(nullptr);
+        guessCanvas_->setRenderer(nullptr);
+    }
+}
+
+void LearnTab::pauseGuess() {
+    guessSetPlaying(false);
+}
+
+void LearnTab::hideEvent(QHideEvent* event) {
+    pauseGuess();
+    QWidget::hideEvent(event);
 }
 
 void LearnTab::loadExternalOrEmbeddedData() {
@@ -259,6 +328,8 @@ void LearnTab::setThemePalette(const ThemePalette& palette) {
     }
     populateMatrixTable();
     refreshQuizView();
+    if (guessCanvas_ != nullptr) guessCanvas_->setThemePalette(palette);
+    guessRefresh();
 }
 
 void LearnTab::buildUi() {
@@ -270,6 +341,10 @@ void LearnTab::buildUi() {
     subTabs_->addTab(buildGuideSubTab(), QStringLiteral("Справочник алгоритмов"));
     subTabs_->addTab(buildMatrixSubTab(), QStringLiteral("Сравнительная матрица"));
     subTabs_->addTab(buildQuizSubTab(), QStringLiteral("Мини-тест (самопроверка)"));
+    subTabs_->addTab(buildGuessSubTab(), QStringLiteral("Угадай алгоритм"));
+    connect(subTabs_, &QTabWidget::currentChanged, this, [this](int index) {
+        if (index != 3) pauseGuess();
+    });
     root->addWidget(subTabs_, 1);
 }
 
@@ -1126,6 +1201,57 @@ bool LearnTab::selfCheck(QString* error) {
     if (!selectAlgorithmInGuide(QStringLiteral("bubble"))) {
         return fail(QStringLiteral("LearnTab selfCheck: failed to select bubble in guide"));
     }
+
+    // "Guess the algorithm": round init, no name leak before the answer, answer handling.
+    guessNewRound(12345);
+    guessSetPlaying(false);
+    {
+        const sortlab::ISortAlgorithm* secret = sortlab::AlgorithmRegistry::findById(guess_.secretId);
+        if (secret == nullptr || guessLog_.empty() || guessLog_.cursor() != 0) {
+            return fail(QStringLiteral("LearnTab selfCheck: guess round was not initialised"));
+        }
+        for (std::size_t a = 0; a < guess_.optionIds.size(); ++a) {
+            for (std::size_t b = a + 1; b < guess_.optionIds.size(); ++b) {
+                if (guess_.optionIds[a] == guess_.optionIds[b]) {
+                    return fail(QStringLiteral("LearnTab selfCheck: duplicate guess options"));
+                }
+            }
+        }
+        if (guess_.optionIds[static_cast<std::size_t>(guess_.correctOption)] != guess_.secretId) {
+            return fail(QStringLiteral("LearnTab selfCheck: correct guess option mismatch"));
+        }
+        guessShowHint();
+        guessShowHint();
+        const QString before = guessVisibleText();
+        if (before.contains(qs(secret->name()), Qt::CaseInsensitive) ||
+            before.contains(QString::fromUtf8(guessSignatureFor(guess_.secretId)).left(24))) {
+            return fail(QStringLiteral("LearnTab selfCheck: algorithm name leaked before the answer"));
+        }
+        if (!guessRevealFrame_->isHidden()) {
+            return fail(QStringLiteral("LearnTab selfCheck: guess reveal visible before the answer"));
+        }
+
+        guessAnswer((guess_.correctOption + 1) % 4);  // wrong
+        if (!guess_.answered || guess_.total != 1 || guess_.correct != 0 || guess_.streak != 0 ||
+            guessRevealFrame_->isHidden() ||
+            !guessVisibleText().contains(qs(secret->name()), Qt::CaseInsensitive)) {
+            return fail(QStringLiteral("LearnTab selfCheck: wrong guess handled incorrectly"));
+        }
+        guessAnswer(guess_.correctOption);  // ignored: already answered
+        if (guess_.total != 1) {
+            return fail(QStringLiteral("LearnTab selfCheck: repeated guess answer was counted"));
+        }
+    }
+    guessNewRound(777);
+    guessAnswer(guess_.correctOption);
+    if (guess_.total != 2 || guess_.correct != 1 || guess_.streak != 1) {
+        return fail(QStringLiteral("LearnTab selfCheck: correct guess handled incorrectly"));
+    }
+    guessNewRound();
+    pauseGuess();
+    if (guessTimer_.isActive() || guess_.answered) {
+        return fail(QStringLiteral("LearnTab selfCheck: guess timer did not stop"));
+    }
     return true;
 }
 
@@ -1149,5 +1275,358 @@ void LearnTab::showPreview(const LearnPreviewOptions& opts) {
         onQuizCheckAnswer();
     }
 
+    if (opts.subTab == 3) {
+        guessNewRound(777);
+        guessSetPlaying(false);
+        const std::size_t target = guessLog_.size() * 45 / 100;
+        while (guessLog_.cursor() < target && guessLog_.stepForward()) {
+        }
+        if (!opts.algoId.isEmpty()) {
+            guessShowHint();
+            guessAnswer((guess_.correctOption + 1) % 4);
+        }
+        guessRefresh();
+    }
+
     subTabs_->setCurrentIndex(std::clamp(opts.subTab, 0, subTabs_->count() - 1));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sub-tab 3: "Угадай алгоритм" (Guess the algorithm)
+// ---------------------------------------------------------------------------------------------
+
+QWidget* LearnTab::buildGuessSubTab() {
+    auto* page = new QWidget(this);
+    auto* lay = new QVBoxLayout(page);
+    lay->setContentsMargins(8, 8, 8, 8);
+    lay->setSpacing(8);
+
+    // Score bar
+    auto* topBar = new QFrame(page);
+    topBar->setObjectName(QStringLiteral("benchToolbar"));
+    auto* topLay = new QHBoxLayout(topBar);
+    topLay->setContentsMargins(12, 8, 12, 8);
+    topLay->setSpacing(16);
+    QFont bold = topBar->font();
+    bold.setBold(true);
+    auto* title = new QLabel(QStringLiteral("Какой алгоритм сортирует массив?"), topBar);
+    title->setFont(bold);
+    guessScoreLabel_ = new QLabel(topBar);
+    guessScoreLabel_->setFont(bold);
+    guessStreakLabel_ = new QLabel(topBar);
+    guessStreakLabel_->setFont(bold);
+    topLay->addWidget(title, 1);
+    topLay->addWidget(guessScoreLabel_);
+    topLay->addWidget(guessStreakLabel_);
+    lay->addWidget(topBar);
+
+    // Anonymous animation canvas + compact controls
+    auto* canvasCard = new QFrame(page);
+    canvasCard->setObjectName(QStringLiteral("learnCard"));
+    auto* cLay = new QVBoxLayout(canvasCard);
+    cLay->setContentsMargins(10, 10, 10, 8);
+    cLay->setSpacing(6);
+
+    guessCanvas_ = new VisualCanvas(canvasCard);
+    guessCanvas_->setCompactMode(true);  // compact mode: no status pill, nothing can name the algorithm
+    guessCanvas_->setRenderer(guessRenderer_.get());
+    guessCanvas_->setLog(&guessLog_);
+    guessCanvas_->setThemePalette(palette_);
+    guessCanvas_->setMinimumHeight(150);
+    cLay->addWidget(guessCanvas_, 1);
+
+    auto* ctl = new QHBoxLayout();
+    ctl->setSpacing(8);
+    guessPlayBtn_ = new QPushButton(QStringLiteral("Пауза"), canvasCard);
+    guessReplayBtn_ = new QPushButton(QStringLiteral("Повторить анимацию"), canvasCard);
+    guessSpeed_ = new QSlider(Qt::Horizontal, canvasCard);
+    guessSpeed_->setRange(0, 80);
+    guessSpeed_->setValue(50);
+    guessSpeed_->setFixedWidth(180);
+    guessSpeed_->setToolTip(QStringLiteral("Скорость анимации"));
+    auto* speedLbl = new QLabel(QStringLiteral("Скорость:"), canvasCard);
+    speedLbl->setObjectName(QStringLiteral("hint"));
+    ctl->addWidget(guessPlayBtn_);
+    ctl->addWidget(guessReplayBtn_);
+    ctl->addStretch(1);
+    ctl->addWidget(speedLbl);
+    ctl->addWidget(guessSpeed_);
+    cLay->addLayout(ctl);
+    lay->addWidget(canvasCard, 1);
+
+    connect(guessPlayBtn_, &QPushButton::clicked, this, [this] {
+        if (!guess_.playing && guessLog_.atEnd()) guessLog_.rewind();
+        guessSetPlaying(!guess_.playing);
+    });
+    connect(guessReplayBtn_, &QPushButton::clicked, this, [this] { guessRestartAnimation(); });
+
+    // Answer panel
+    auto* ansCard = new QFrame(page);
+    ansCard->setObjectName(QStringLiteral("learnCard"));
+    auto* aLay = new QVBoxLayout(ansCard);
+    aLay->setContentsMargins(12, 10, 12, 10);
+    aLay->setSpacing(6);
+
+    guessPromptLabel_ = new QLabel(QStringLiteral("Выберите алгоритм:"), ansCard);
+    guessPromptLabel_->setFont(bold);
+    aLay->addWidget(guessPromptLabel_);
+
+    auto* grid = new QGridLayout();
+    grid->setHorizontalSpacing(8);
+    grid->setVerticalSpacing(6);
+    for (int i = 0; i < 4; ++i) {
+        auto* btn = new QPushButton(ansCard);
+        btn->setObjectName(QStringLiteral("quizOptionBtn"));
+        btn->setCursor(Qt::PointingHandCursor);
+        connect(btn, &QPushButton::clicked, this, [this, i] { guessAnswer(i); });
+        guessOptionBtns_[static_cast<std::size_t>(i)] = btn;
+        grid->addWidget(btn, i / 2, i % 2);
+    }
+    aLay->addLayout(grid);
+
+    auto* hintRow = new QHBoxLayout();
+    hintRow->setSpacing(8);
+    guessHintBtn_ = new QPushButton(QStringLiteral("Подсказка"), ansCard);
+    guessHintLabel_ = new QLabel(ansCard);
+    guessHintLabel_->setWordWrap(true);
+    guessHintLabel_->setObjectName(QStringLiteral("hint"));
+    hintRow->addWidget(guessHintBtn_);
+    hintRow->addWidget(guessHintLabel_, 1);
+    aLay->addLayout(hintRow);
+    connect(guessHintBtn_, &QPushButton::clicked, this, [this] { guessShowHint(); });
+
+    guessRevealFrame_ = new QFrame(ansCard);
+    guessRevealFrame_->setObjectName(QStringLiteral("quizExplain"));
+    auto* rLay = new QVBoxLayout(guessRevealFrame_);
+    rLay->setContentsMargins(12, 8, 12, 8);
+    rLay->setSpacing(3);
+    guessRevealTitle_ = new QLabel(guessRevealFrame_);
+    guessRevealTitle_->setFont(bold);
+    guessRevealBody_ = new QLabel(guessRevealFrame_);
+    guessRevealBody_->setWordWrap(true);
+    rLay->addWidget(guessRevealTitle_);
+    rLay->addWidget(guessRevealBody_);
+    guessRevealFrame_->hide();
+    aLay->addWidget(guessRevealFrame_);
+
+    auto* navRow = new QHBoxLayout();
+    navRow->setSpacing(8);
+    navRow->addStretch(1);
+    guessOpenBtn_ = new QPushButton(QStringLiteral("Открыть в Визуализации"), ansCard);
+    guessNextBtn_ = new QPushButton(QStringLiteral("Следующий раунд →"), ansCard);
+    guessNextBtn_->setProperty("accent", true);
+    navRow->addWidget(guessOpenBtn_);
+    navRow->addWidget(guessNextBtn_);
+    aLay->addLayout(navRow);
+    guessOpenBtn_->hide();
+    guessNextBtn_->hide();
+    connect(guessOpenBtn_, &QPushButton::clicked, this, [this] { guessOpenInVisualizer(); });
+    connect(guessNextBtn_, &QPushButton::clicked, this, [this] { guessNewRound(); });
+
+    lay->addWidget(ansCard);
+    return page;
+}
+
+void LearnTab::guessNewRound(unsigned seed) {
+    guessSetPlaying(false);
+
+    auto* rng = QRandomGenerator::global();
+    const std::size_t poolSize = kGuessPool.size();
+
+    // Secret algorithm (avoid repeating the previous one).
+    std::size_t secretIdx = rng->bounded(static_cast<quint32>(poolSize));
+    if (kGuessPool[secretIdx].id == guess_.lastSecretId) {
+        secretIdx = (secretIdx + 1 + rng->bounded(static_cast<quint32>(poolSize - 1))) % poolSize;
+    }
+    guess_.secretId = kGuessPool[secretIdx].id;
+    guess_.lastSecretId = guess_.secretId;
+
+    // 3 random distractors + shuffled option order.
+    std::vector<std::string> others;
+    for (const GuessSignature& s : kGuessPool) {
+        if (guess_.secretId != s.id) others.emplace_back(s.id);
+    }
+    for (std::size_t i = others.size(); i > 1; --i) {
+        std::swap(others[i - 1], others[rng->bounded(static_cast<quint32>(i))]);
+    }
+    std::vector<std::string> opts{guess_.secretId, others[0], others[1], others[2]};
+    for (std::size_t i = opts.size(); i > 1; --i) {
+        std::swap(opts[i - 1], opts[rng->bounded(static_cast<quint32>(i))]);
+    }
+    for (std::size_t i = 0; i < 4; ++i) {
+        guess_.optionIds[i] = opts[i];
+        if (opts[i] == guess_.secretId) guess_.correctOption = static_cast<int>(i);
+    }
+
+    // Random array, n = 20..30, fresh seed.
+    sortlab::GeneratorConfig gen;
+    gen.size = 20 + rng->bounded(11u);
+    gen.minValue = 1;
+    gen.maxValue = 100;
+    gen.distribution = sortlab::ArrayDistribution::Random;
+    gen.seed = seed != 0 ? seed : (1u + rng->bounded(1'000'000u));
+    const std::vector<int> values = sortlab::ArrayGenerator::generateValues(gen);
+    std::vector<sortlab::SortItem> work = sortlab::ArrayGenerator::toItems(values);
+    const auto [mn, mx] = std::minmax_element(values.begin(), values.end());
+    guessCanvas_->setValueRange(*mn, *mx);
+
+    sortlab::ISortAlgorithm* algo = sortlab::AlgorithmRegistry::findById(guess_.secretId);
+    guessLog_.begin(work);
+    if (algo != nullptr) {
+        sortlab::SortConfig cfg;
+        cfg.seed = gen.seed;
+        sortlab::SortMetrics metrics;
+        algo->runVisual(work, cfg, guessLog_, metrics);
+    }
+    guessLog_.rewind();
+
+    guess_.selected = -1;
+    guess_.hintLevel = 0;
+    guess_.answered = false;
+    guess_.eventAccumulator = 0.0;
+    guessHintLabel_->clear();
+    guessRevealFrame_->hide();
+    guessOpenBtn_->hide();
+    guessNextBtn_->hide();
+
+    for (int i = 0; i < 4; ++i) {
+        QPushButton* btn = guessOptionBtns_[static_cast<std::size_t>(i)];
+        const sortlab::ISortAlgorithm* a =
+            sortlab::AlgorithmRegistry::findById(guess_.optionIds[static_cast<std::size_t>(i)]);
+        btn->setText(QStringLiteral("%1.  %2").arg(i + 1).arg(a != nullptr ? qs(a->name()) : QString()));
+        btn->setEnabled(true);
+        btn->setProperty("state", QString());
+        repolish(btn);
+    }
+    guessHintBtn_->setEnabled(true);
+    guessRefresh();
+    guessSetPlaying(true);
+}
+
+void LearnTab::guessSetPlaying(bool playing) {
+    guess_.playing = playing;
+    if (playing) {
+        if (!guessTimer_.isActive()) guessTimer_.start();
+    } else {
+        guessTimer_.stop();
+    }
+    if (guessPlayBtn_ != nullptr) {
+        guessPlayBtn_->setText(playing ? QStringLiteral("Пауза") : QStringLiteral("Старт"));
+    }
+}
+
+void LearnTab::guessRestartAnimation() {
+    guessLog_.rewind();
+    guess_.eventAccumulator = 0.0;
+    guessCanvas_->setActivity(Activity::None);
+    guessCanvas_->update();
+    guessSetPlaying(true);
+}
+
+void LearnTab::onGuessTick() {
+    if (!guess_.playing) {
+        guessTimer_.stop();
+        return;
+    }
+    const double perSecond = 5.0 * std::pow(2.0, guessSpeed_->value() / 10.0);  // 5 .. 1280 events/s
+    guess_.eventAccumulator += perSecond * guessTimer_.interval() / 1000.0;
+    while (guess_.eventAccumulator >= 1.0 && !guessLog_.atEnd()) {
+        guessLog_.stepForward();
+        guess_.eventAccumulator -= 1.0;
+    }
+    if (guessLog_.atEnd()) {
+        guessSetPlaying(false);
+    }
+
+    Activity act = Activity::None;
+    if (const sortlab::SortEvent* e = guessLog_.lastApplied(); e != nullptr) {
+        if (e->type == sortlab::SortEventType::Compare) act = Activity::Compare;
+        else if (e->type == sortlab::SortEventType::Swap) act = Activity::Swap;
+        else if (e->type == sortlab::SortEventType::Write) act = Activity::Write;
+    }
+    guessCanvas_->setActivity(act);
+    guessCanvas_->update();
+}
+
+void LearnTab::guessShowHint() {
+    if (guess_.answered || guess_.hintLevel >= 2) return;
+    const sortlab::ISortAlgorithm* a = sortlab::AlgorithmRegistry::findById(guess_.secretId);
+    if (a == nullptr) return;
+    ++guess_.hintLevel;
+
+    QStringList parts;
+    parts << QStringLiteral("Устойчивость: %1")
+                 .arg(a->isStableByTheory() ? QStringLiteral("устойчивый") : QStringLiteral("неустойчивый"));
+    parts << QStringLiteral("доп. память: %1").arg(qs(a->theoreticalComplexity().memory));
+    if (guess_.hintLevel >= 2) {
+        parts << QStringLiteral("в среднем %1").arg(qs(a->theoreticalComplexity().average));
+        parts << QStringLiteral("в худшем %1").arg(qs(a->theoreticalComplexity().worst));
+    }
+    guessHintLabel_->setText(QStringLiteral("Подсказка %1/2 — ").arg(guess_.hintLevel) + parts.join(QStringLiteral(", ")));
+    guessHintBtn_->setEnabled(guess_.hintLevel < 2);
+}
+
+void LearnTab::guessAnswer(int optionIndex) {
+    if (guess_.answered || optionIndex < 0 || optionIndex > 3) return;
+    guess_.answered = true;
+    guess_.selected = optionIndex;
+    ++guess_.total;
+    const bool right = optionIndex == guess_.correctOption;
+    if (right) {
+        ++guess_.correct;
+        ++guess_.streak;
+    } else {
+        guess_.streak = 0;
+    }
+
+    for (int i = 0; i < 4; ++i) {
+        QPushButton* btn = guessOptionBtns_[static_cast<std::size_t>(i)];
+        QString st;
+        if (i == guess_.correctOption) st = QStringLiteral("correct");
+        else if (i == optionIndex) st = QStringLiteral("wrong");
+        btn->setProperty("state", st);
+        btn->setEnabled(false);
+        repolish(btn);
+    }
+    guessHintBtn_->setEnabled(false);
+
+    const sortlab::ISortAlgorithm* a = sortlab::AlgorithmRegistry::findById(guess_.secretId);
+    const QString name = a != nullptr ? qs(a->name()) : QString();
+    guessRevealTitle_->setText(right ? QStringLiteral("Верно! Это — %1").arg(name)
+                                     : QStringLiteral("Неверно. Это был — %1").arg(name));
+    guessRevealBody_->setText(QStringLiteral("«Почерк» на анимации: ") +
+                              QString::fromUtf8(guessSignatureFor(guess_.secretId)));
+    guessRevealFrame_->setProperty("kind", right ? QStringLiteral("correct") : QStringLiteral("wrong"));
+    repolish(guessRevealFrame_);
+    guessRevealFrame_->show();
+    guessOpenBtn_->show();
+    guessNextBtn_->show();
+    guessRefresh();
+}
+
+void LearnTab::guessRefresh() {
+    if (guessScoreLabel_ == nullptr) return;
+    guessScoreLabel_->setText(QStringLiteral("Угадано: %1 / %2").arg(guess_.correct).arg(guess_.total));
+    guessStreakLabel_->setText(QStringLiteral("Серия: %1").arg(guess_.streak));
+    if (guessRevealFrame_ != nullptr && !guessRevealFrame_->isHidden()) {
+        repolish(guessRevealFrame_);
+    }
+    guessCanvas_->update();
+}
+
+void LearnTab::guessOpenInVisualizer() {
+    if (!guess_.answered) return;  // the name must stay hidden until the answer
+    emit openInVisualizerRequested(QString::fromStdString(guess_.secretId));
+}
+
+QString LearnTab::guessVisibleText() const {
+    QStringList texts;
+    for (const QLabel* l : {guessPromptLabel_, guessHintLabel_, guessScoreLabel_, guessStreakLabel_}) {
+        if (l != nullptr && !l->isHidden()) texts << l->text();
+    }
+    if (guessRevealFrame_ != nullptr && !guessRevealFrame_->isHidden()) {
+        texts << guessRevealTitle_->text() << guessRevealBody_->text();
+    }
+    // Option buttons only ever show the 4 candidate names (never marked as the secret one).
+    return texts.join(QLatin1Char('\n'));
 }

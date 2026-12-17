@@ -29,6 +29,9 @@ public:
     // `SortLab.exe --screenshot`: puts the window into a reproducible state for a snapshot.
     void showPreview(const PreviewOptions& opts);
 
+    // `SortLab.exe --screenshot ... --tab about`: renders the About dialog into a PNG.
+    [[nodiscard]] bool saveAboutScreenshot(const QString& path);
+
 public slots:
     void showAboutDialog();
 

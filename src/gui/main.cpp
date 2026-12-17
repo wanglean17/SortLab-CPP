@@ -12,7 +12,7 @@
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("SortLab"));
-    QApplication::setApplicationVersion(QStringLiteral("1.0.0"));
+    QApplication::setApplicationVersion(QStringLiteral("1.0.1"));
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/app-icon.svg")));
 
@@ -25,7 +25,7 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption theme(QStringLiteral("theme"), QStringLiteral("light | dark."),
                                    QStringLiteral("mode"));
     const QCommandLineOption tab(QStringLiteral("tab"),
-                                 QStringLiteral("vis | race | bench | learn."),
+                                 QStringLiteral("vis | race | bench | learn | about."),
                                  QStringLiteral("name"), QStringLiteral("vis"));
     const QCommandLineOption view(QStringLiteral("view"),
                                   QStringLiteral("0 bars | 1 sprites | 2 scatter | 3 image."),
@@ -69,7 +69,7 @@ int main(int argc, char* argv[]) {
                                          QStringLiteral("Hide O(n)/O(n log n)/O(n^2) reference lines."));
     const QCommandLineOption learnSubTab(
         QStringLiteral("learn-subtab"),
-        QStringLiteral("guide | matrix | quiz."), QStringLiteral("name"),
+        QStringLiteral("guide | matrix | quiz | guess."), QStringLiteral("name"),
         QStringLiteral("guide"));
 
     parser.addOptions({smoke, shot, theme, tab, view, sizeOpt, raceLayout, progress, algo, dist,
@@ -100,6 +100,13 @@ int main(int argc, char* argv[]) {
     if (parser.isSet(shot)) {
         PreviewOptions opts;
         const QString tabName = parser.value(tab);
+        if (tabName == QStringLiteral("about")) {
+            const QString aboutPath = parser.value(shot);
+            QTimer::singleShot(150, &app, [&window, aboutPath] {
+                QApplication::exit(window.saveAboutScreenshot(aboutPath) ? 0 : 2);
+            });
+            return QApplication::exec();
+        }
         if (tabName == QStringLiteral("race")) {
             opts.tabIndex = 1;
         } else if (tabName == QStringLiteral("bench")) {
@@ -128,6 +135,8 @@ int main(int argc, char* argv[]) {
             opts.learnSubTab = 1;
         } else if (ls == QStringLiteral("quiz")) {
             opts.learnSubTab = 2;
+        } else if (ls == QStringLiteral("guess")) {
+            opts.learnSubTab = 3;
         } else {
             opts.learnSubTab = 0;
         }

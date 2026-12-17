@@ -25,7 +25,7 @@
 #include "VisualizationTab.h"
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
-    setWindowTitle(QStringLiteral("SortLab v1.0.0 — лаборатория алгоритмов сортировки"));
+    setWindowTitle(QStringLiteral("SortLab v1.0.1 — лаборатория алгоритмов сортировки"));
     setWindowIcon(QIcon(QStringLiteral(":/icons/app-icon.svg")));
 
     tabs_ = new QTabWidget(this);
@@ -61,7 +61,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     cornerLay->addWidget(themeCombo_);
 
     aboutBtn_ = new QPushButton(QStringLiteral("О программе"), corner);
-    aboutBtn_->setToolTip(QStringLiteral("Сведения о SortLab v1.0.0 и авторах проекта (F1)"));
+    aboutBtn_->setToolTip(QStringLiteral("Сведения о SortLab v1.0.1 и авторах проекта (F1)"));
     connect(aboutBtn_, &QPushButton::clicked, this, &MainWindow::showAboutDialog);
     cornerLay->addWidget(aboutBtn_);
 
@@ -90,6 +90,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(tabs_, &QTabWidget::currentChanged, this, [this](int index) {
         if (index != 0) visualization_->silenceAudio();
         if (index != 1) race_->pauseRace();
+        if (index != 3) learn_->pauseGuess();
     });
     connect(learn_, &LearnTab::openInVisualizerRequested, this, [this](const QString& algoId) {
         if (visualization_->selectAlgorithmById(algoId)) {
@@ -104,6 +105,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 void MainWindow::closeEvent(QCloseEvent* event) {
     visualization_->silenceAudio();
     race_->pauseRace();
+    learn_->pauseGuess();
     benchmark_->cancelAndWait();
     QMainWindow::closeEvent(event);
 }
@@ -127,7 +129,7 @@ void MainWindow::applyTheme(ThemeMode mode) {
 
 QDialog* MainWindow::createAboutDialog() {
     auto* dlg = new QDialog(this);
-    dlg->setWindowTitle(QStringLiteral("О программе — SortLab v1.0.0"));
+    dlg->setWindowTitle(QStringLiteral("О программе — SortLab v1.0.1"));
     dlg->setWindowIcon(windowIcon());
     dlg->setMinimumWidth(520);
     dlg->setMaximumWidth(580);
@@ -148,7 +150,7 @@ QDialog* MainWindow::createAboutDialog() {
 
     auto* titleCol = new QVBoxLayout();
     titleCol->setSpacing(2);
-    auto* appTitle = new QLabel(QStringLiteral("SortLab v1.0.0"), dlg);
+    auto* appTitle = new QLabel(QStringLiteral("SortLab v1.0.1"), dlg);
     QFont tf = appTitle->font();
     tf.setPointSize(16);
     tf.setBold(true);
@@ -174,8 +176,8 @@ QDialog* MainWindow::createAboutDialog() {
     featLbl->setText(
         QStringLiteral(
             "<div style='line-height:1.42;'>"
-            "<div style='color:%1; font-weight:700; font-size:11px; text-transform:uppercase; margin-bottom:4px;'>"
-            "Ключевые возможности</div>"
+            "<p style='color:%1; font-weight:700; font-size:11px; margin-top:0px; margin-bottom:8px;'>"
+            "КЛЮЧЕВЫЕ ВОЗМОЖНОСТИ</p>"
             "• <b>Визуализация:</b> 15 алгоритмов, обратимый EventLog за O(1), 4 режима рендера "
             "(столбцы, SVG-спрайты, спектр, Image Sort), рентген псевдокода/C++ и PCM-сонификация.<br>"
             "• <b>Гонка алгоритмов:</b> синхронное сравнение 2 или 4 алгоритмов на идентичном массиве.<br>"
@@ -198,8 +200,8 @@ QDialog* MainWindow::createAboutDialog() {
     stackLbl->setText(
         QStringLiteral(
             "<div style='line-height:1.42;'>"
-            "<div style='color:%1; font-weight:700; font-size:11px; text-transform:uppercase; margin-bottom:4px;'>"
-            "Технологический стек</div>"
+            "<p style='color:%1; font-weight:700; font-size:11px; margin-top:0px; margin-bottom:8px;'>"
+            "ТЕХНОЛОГИЧЕСКИЙ СТЕК</p>"
             "<b>C++20</b> (x64 MSVC, /W4, /utf-8, изолированное ядро без Qt)  •  "
             "<b>Qt 6.12.1</b> (Widgets, Svg, Concurrent, Multimedia)  •  "
             "<b>CMake &amp; Ninja</b>  •  <b>GoogleTest v1.15.2</b>"
@@ -219,9 +221,9 @@ QDialog* MainWindow::createAboutDialog() {
     teamLbl->setText(
         QStringLiteral(
             "<div style='line-height:1.48;'>"
-            "<div style='color:%1; font-weight:700; font-size:11px; text-transform:uppercase; margin-bottom:4px;'>"
-            "Команда разработчиков</div>"
-            "• <b>П. Рзаев</b> — архитектура и бенчмаркинг<br>"
+            "<p style='color:%1; font-weight:700; font-size:11px; margin-top:0px; margin-bottom:8px;'>"
+            "КОМАНДА РАЗРАБОТЧИКОВ</p>"
+            "• <b>М. Рзаев</b> — архитектура и бенчмаркинг<br>"
             "• <b>К. Балакин</b> — ядро, алгоритмы и тесты<br>"
             "• <b>Е. Авдошин</b> — GUI, визуализация и UX"
             "</div>")
@@ -244,6 +246,12 @@ QDialog* MainWindow::createAboutDialog() {
 void MainWindow::showAboutDialog() {
     std::unique_ptr<QDialog> dlg(createAboutDialog());
     dlg->exec();
+}
+
+bool MainWindow::saveAboutScreenshot(const QString& path) {
+    std::unique_ptr<QDialog> dlg(createAboutDialog());
+    dlg->adjustSize();
+    return dlg->grab().save(path);
 }
 
 bool MainWindow::runSelfCheck(QString* error) {

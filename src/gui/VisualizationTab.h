@@ -52,7 +52,7 @@ struct PreviewOptions {
     QString benchPreset;
     QString benchSizes;
     int benchSortCol = -1;
-    int learnSubTab = 0;      // 0 = guide, 1 = matrix, 2 = quiz
+    int learnSubTab = 0;      // 0 = guide, 1 = matrix, 2 = quiz, 3 = guess
 };
 
 // "Визуализация" tab: parameters | canvas + Time Machine player + counters | X-ray panel.

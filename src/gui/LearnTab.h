@@ -4,15 +4,18 @@
 // Loads reference & quiz content from `data/*.json` next to SortLab.exe with fallback to `:/data/*.json`.
 
 #include <array>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QWidget>
 
 #include "Theme.h"
+#include "core/EventLog.h"
 
 class QComboBox;
 class QFrame;
@@ -24,10 +27,13 @@ class QProgressBar;
 class QPushButton;
 class QTableWidget;
 class QTabWidget;
+class QSlider;
+class VisualCanvas;
+class BarRenderer;
 
 struct LearnPreviewOptions {
-    int subTab = 0;   // 0 = Guide, 1 = Matrix, 2 = Quiz
-    QString algoId;   // empty = default, or e.g. "tim", "quick"
+    int subTab = 0;   // 0 = Guide, 1 = Matrix, 2 = Quiz, 3 = Guess the algorithm
+    QString algoId;   // empty = default, or e.g. "tim", "quick" (subTab 3: reveal after a wrong answer)
 };
 
 class LearnTab : public QWidget {
@@ -35,16 +41,21 @@ class LearnTab : public QWidget {
 
 public:
     explicit LearnTab(QWidget* parent = nullptr);
+    ~LearnTab() override;
 
     void setThemePalette(const ThemePalette& palette);
     bool selectAlgorithmInGuide(const QString& algoId);
     void triggerOpenInVisualizer();
+    void pauseGuess();  // stops the "Guess the algorithm" animation timer
 
     // Headless self-check for `SortLab.exe --smoke-test`.
     [[nodiscard]] bool selfCheck(QString* error);
 
     // Deterministic preview state for `SortLab.exe --screenshot --tab learn`.
     void showPreview(const LearnPreviewOptions& opts);
+
+protected:
+    void hideEvent(QHideEvent* event) override;
 
 signals:
     void openInVisualizerRequested(const QString& algoId);
@@ -60,6 +71,7 @@ private slots:
     void onQuizPrev();
     void onQuizNext();
     void onQuizRestart();
+    void onGuessTick();
 
 private:
     struct AlgoGuideData {
@@ -90,6 +102,17 @@ private:
     QWidget* buildGuideSubTab();
     QWidget* buildMatrixSubTab();
     QWidget* buildQuizSubTab();
+    QWidget* buildGuessSubTab();
+
+    // "Guess the algorithm" game
+    void guessNewRound(unsigned seed = 0);
+    void guessSetPlaying(bool playing);
+    void guessRestartAnimation();
+    void guessAnswer(int optionIndex);
+    void guessShowHint();
+    void guessRefresh();
+    void guessOpenInVisualizer();
+    [[nodiscard]] QString guessVisibleText() const;  // all text visible in the game page (for leak check)
 
     void rebuildGuideList();
     void updateGuideDetails(const std::string& algoId);
@@ -109,6 +132,24 @@ private:
     int currentQuizIndex_ = 0;
     bool guideJsonLoaded_ = false;
     bool quizJsonLoaded_ = false;
+
+    struct GuessState {
+        std::string secretId;
+        std::string lastSecretId;
+        std::array<std::string, 4> optionIds;
+        int correctOption = 0;
+        int selected = -1;
+        int hintLevel = 0;
+        int total = 0;
+        int correct = 0;
+        int streak = 0;
+        bool answered = false;
+        bool playing = false;
+        double eventAccumulator = 0.0;
+    } guess_;
+    sortlab::EventLog guessLog_;
+    std::unique_ptr<BarRenderer> guessRenderer_;
+    QTimer guessTimer_;
 
     QTabWidget* subTabs_ = nullptr;
 
@@ -150,4 +191,21 @@ private:
     QPushButton* quizPrevBtn_ = nullptr;
     QPushButton* quizCheckBtn_ = nullptr;
     QPushButton* quizNextBtn_ = nullptr;
+
+    // Sub-tab 3: Guess the algorithm
+    VisualCanvas* guessCanvas_ = nullptr;
+    QPushButton* guessPlayBtn_ = nullptr;
+    QPushButton* guessReplayBtn_ = nullptr;
+    QSlider* guessSpeed_ = nullptr;
+    QLabel* guessScoreLabel_ = nullptr;
+    QLabel* guessStreakLabel_ = nullptr;
+    QLabel* guessPromptLabel_ = nullptr;
+    std::array<QPushButton*, 4> guessOptionBtns_{};
+    QPushButton* guessHintBtn_ = nullptr;
+    QLabel* guessHintLabel_ = nullptr;
+    QFrame* guessRevealFrame_ = nullptr;
+    QLabel* guessRevealTitle_ = nullptr;
+    QLabel* guessRevealBody_ = nullptr;
+    QPushButton* guessNextBtn_ = nullptr;
+    QPushButton* guessOpenBtn_ = nullptr;
 };

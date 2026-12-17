@@ -30,7 +30,7 @@ using namespace sortlab;
 
 void printHelp() {
     std::cout
-        << "sortlab_cli v1.0.0 — консольный бенчмаркер алгоритмов сортировки SortLab\n\n"
+        << "sortlab_cli v1.0.1 — консольный бенчмаркер алгоритмов сортировки SortLab\n\n"
         << "Использование:\n"
         << "  sortlab_cli [опции]\n\n"
         << "Опции:\n"
@@ -220,7 +220,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (arg == "--version" || arg == "-v") {
-            std::cout << "sortlab_cli v1.0.0\n";
+            std::cout << "sortlab_cli v1.0.1\n";
             return 0;
         }
         if (arg == "--list") {
