@@ -1,7 +1,9 @@
 #pragma once
 
-#include <QPointer>
-#include <QVariantAnimation>
+#include <QColor>
+#include <QElapsedTimer>
+#include <QString>
+#include <QTimer>
 #include <QWidget>
 
 #include "renderers/ISortRenderer.h"
@@ -10,7 +12,8 @@ namespace sortlab {
 class EventLog;
 }
 
-// Draws the current EventLog frame through the selected ISortRenderer strategy.
+// Draws the current EventLog frame through the selected ISortRenderer strategy,
+// plus a translucent action-explanation pill at the top of the canvas.
 class VisualCanvas : public QWidget {
     Q_OBJECT
 
@@ -23,17 +26,26 @@ public:
     void setValueRange(int minValue, int maxValue);
     void setShowStability(bool on);
     void setActivity(Activity activity) { activity_ = activity; }
+    void setStatusBanner(const QString& text, const QColor& markerColor);
 
-    // Smooth swap flight (ignored when the renderer has no swap animation).
+    // Smooth ~60 FPS animations (ignored when the renderer has no swap/write animation).
     void startSwapAnimation(int a, int b, int durationMs);
+    void startWriteAnimation(int index, int durationMs);
+    // Freeze a swap animation at fraction `t` (0..1) for deterministic screenshot capture.
+    void setSwapAnimationPreview(int a, int b, double t);
     void stopAnimation();
 
-    [[nodiscard]] QSize minimumSizeHint() const override { return {360, 240}; }
+    [[nodiscard]] QSize minimumSizeHint() const override { return {360, 260}; }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
 
+private slots:
+    void onAnimationTick();
+
 private:
+    void paintStatusBanner(QPainter& painter, const QRectF& canvasRect) const;
+
     ThemePalette palette_ = Theme::paletteFor(ThemeMode::Dark);
     ISortRenderer* renderer_ = nullptr;
     const sortlab::EventLog* log_ = nullptr;
@@ -41,6 +53,12 @@ private:
     int maxValue_ = 0;
     bool showStability_ = false;
     Activity activity_ = Activity::None;
-    SwapAnimation animation_;
-    QVariantAnimation* animator_ = nullptr;
+    QString statusText_ = QStringLiteral("Готово к запуску");
+    QColor statusColor_ = palette_.normal;
+
+    SwapAnimation swapAnim_;
+    WriteAnimation writeAnim_;
+    QTimer animTimer_;
+    QElapsedTimer animClock_;
+    int animDurationMs_ = 250;
 };

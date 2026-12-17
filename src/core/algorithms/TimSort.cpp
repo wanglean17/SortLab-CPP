@@ -75,7 +75,9 @@ void mergeTwoRuns(detail::SortContext<Visual>& ctx, TrackedVector<SortItem>& tmp
 
         while (i < lenLeft && j <= hi) {
             if (ctx.shouldCancel()) return;
+            ctx.highlightLine(4);
             ctx.recordAuxCompare(lo + i, j);
+            ctx.highlightLine(5);
             if (tmp[i].value <= rightItem.value) {
                 ctx.write(out++, tmp[i++]);
             } else {
@@ -86,6 +88,7 @@ void mergeTwoRuns(detail::SortContext<Visual>& ctx, TrackedVector<SortItem>& tmp
                 }
             }
         }
+        ctx.highlightLine(5);
         while (i < lenLeft) {
             if (ctx.shouldCancel()) return;
             ctx.write(out++, tmp[i++]);
@@ -104,8 +107,10 @@ void mergeTwoRuns(detail::SortContext<Visual>& ctx, TrackedVector<SortItem>& tmp
 
         while (leftRem > 0 && rightRem > 0) {
             if (ctx.shouldCancel()) return;
+            ctx.highlightLine(4);
             ctx.recordAuxCompare(lo + leftRem - 1, mid + rightRem);
             // Strict '>' puts the right element at the higher index on ties (stability).
+            ctx.highlightLine(5);
             if (leftItem.value > tmp[rightRem - 1].value) {
                 ctx.write(out, leftItem);
                 if (out > 0) --out;
@@ -119,6 +124,7 @@ void mergeTwoRuns(detail::SortContext<Visual>& ctx, TrackedVector<SortItem>& tmp
                 --rightRem;
             }
         }
+        ctx.highlightLine(5);
         while (rightRem > 0) {
             if (ctx.shouldCancel()) return;
             ctx.write(out, tmp[rightRem - 1]);
@@ -164,9 +170,10 @@ void mergeCollapse(detail::SortContext<Visual>& ctx, TrackedVector<TimRun>& runs
 template <bool Visual>
 void mergeForceCollapse(detail::SortContext<Visual>& ctx, TrackedVector<TimRun>& runs,
                         TrackedVector<SortItem>& tmp) {
-    ctx.highlightLine(5);
+    ctx.highlightLine(6);
     while (runs.size() > 1) {
         if (ctx.checkCancelNow()) return;
+        ctx.highlightLine(6);
         std::size_t k = runs.size() - 2;
         if (k > 0 && runs[k - 1].len < runs[k + 1].len) {
             --k;
@@ -244,27 +251,35 @@ void timSortImpl(detail::SortContext<Visual>& ctx) {
 
 std::string_view TimSort::pseudocode() const {
     return "minRun = computeMinRun(n)\n"
-           "find next natural run (ascending or strictly descending -> reverse)\n"
-           "if runLen < minRun: extend to minRun via InsertionSort\n"
-           "push run onto stack and restore invariants (X > Y + Z, Y > Z)\n"
-           "stable merge of adjacent runs using smaller-side temporary buffer\n"
+           "find natural run (asc or desc -> reverse)\n"
+           "if runLen < minRun: extend via InsertionSort\n"
+           "push run; restore stack invariants\n"
+           "merge adjacent runs: compare left & right\n"
+           "  write smaller element into A\n"
            "force-merge remaining runs on stack";
 }
 
 std::string_view TimSort::cppSnippet() const {
     return "size_t minRun = computeMinRun(n);\n"
            "for (size_t lo = 0; lo < n; ) {\n"
-           "    size_t runLen = detectAndNormalizeRun(a, lo, n);\n"
-           "    if (runLen < minRun) {\n"
-           "        size_t forced = std::min(minRun, n - lo);\n"
-           "        insertionSort(a, lo, lo + forced - 1, lo + runLen);\n"
-           "        runLen = forced;\n"
-           "    }\n"
-           "    runs.push_back({lo, runLen});\n"
-           "    mergeCollapse(a, runs, tmp);\n"
-           "    lo += runLen;\n"
+           "  size_t len = detectAndReverseRun(a, lo, n);\n"
+           "  if (len < minRun) {\n"
+           "    len = std::min(minRun, n - lo);\n"
+           "    insertionSort(a, lo, lo + len - 1);\n"
+           "  }\n"
+           "  runs.push_back({lo, len});\n"
+           "  mergeCollapse(a, runs, tmp);\n"
+           "  lo += len;\n"
            "}\n"
-           "mergeForceCollapse(a, runs, tmp);";
+           "mergeForceCollapse(a, runs, tmp);\n"
+           "// mergeRuns(lo, mid, hi):\n"
+           "// while (i < lenL && j <= hi)\n"
+           "//   a[out++] = (tmp[i]<=a[j]) ? tmp[i++] : a[j++];";
+}
+
+std::span<const int> TimSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {0, 2, 5, 8, 13, 14, 11};
+    return kMap;
 }
 
 void TimSort::runVisual(std::vector<SortItem>& items, [[maybe_unused]] const SortConfig& config,

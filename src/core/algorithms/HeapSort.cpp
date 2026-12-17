@@ -24,9 +24,10 @@ void siftDown(detail::SortContext<Visual>& ctx, std::size_t root, std::size_t he
             largest = right;
         }
         if (largest == root) {
+            ctx.highlightLine(4);
             return;
         }
-        ctx.highlightLine(4);
+        ctx.highlightLine(5);
         ctx.swap(root, largest);
         root = largest;
     }
@@ -46,6 +47,7 @@ void heapSortImpl(detail::SortContext<Visual>& ctx) {
     ctx.highlightLine(0);
     for (std::size_t i = n / 2; i > 0; --i) {
         if (ctx.checkCancelNow()) return;
+        ctx.highlightLine(0);
         siftDown(ctx, i - 1, n);
     }
 
@@ -69,27 +71,35 @@ void heapSortImpl(detail::SortContext<Visual>& ctx) {
 std::string_view HeapSort::pseudocode() const {
     return "for i = n/2 - 1 down to 0: siftDown(i, n)\n"
            "for end = n - 1 down to 1: swap(A[0], A[end])\n"
-           "    siftDown(0, end)  // heap boundary [0..end-1]\n"
-           "siftDown: pick largest among root, left, right\n"
-           "    if largest != root: swap(A[root], A[largest]); root = largest";
+           "  siftDown(0, end) // heap [0..end-1]\n"
+           "siftDown: compare root with left & right\n"
+           "  if largest == root: return\n"
+           "  swap(A[root], A[largest]); root = largest";
 }
 
 std::string_view HeapSort::cppSnippet() const {
-    return "auto siftDown = [&](std::size_t root, std::size_t sz) {\n"
-           "    while (root < sz / 2) {\n"
-           "        std::size_t left = 2 * root + 1, largest = root;\n"
-           "        if (a[largest] < a[left]) largest = left;\n"
-           "        if (left + 1 < sz && a[largest] < a[left + 1]) largest = left + 1;\n"
-           "        if (largest == root) break;\n"
-           "        std::swap(a[root], a[largest]);\n"
-           "        root = largest;\n"
-           "    }\n"
+    return "auto siftDown = [&](size_t r, size_t sz) {\n"
+           "  while (r < sz / 2) {\n"
+           "    size_t l = 2 * r + 1, big = r;\n"
+           "    if (a[big] < a[l]) big = l;\n"
+           "    if (l + 1 < sz && a[big] < a[l + 1])\n"
+           "      big = l + 1;\n"
+           "    if (big == r) break;\n"
+           "    std::swap(a[r], a[big]);\n"
+           "    r = big;\n"
+           "  }\n"
            "};\n"
-           "for (std::size_t i = a.size() / 2; i > 0; --i) siftDown(i - 1, a.size());\n"
-           "for (std::size_t end = a.size() - 1; end > 0; --end) {\n"
-           "    std::swap(a[0], a[end]);\n"
-           "    siftDown(0, end);\n"
+           "for (size_t i = n / 2; i > 0; --i)\n"
+           "  siftDown(i - 1, n);\n"
+           "for (size_t e = n - 1; e > 0; --e) {\n"
+           "  std::swap(a[0], a[e]);\n"
+           "  siftDown(0, e);\n"
            "}";
+}
+
+std::span<const int> HeapSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {12, 14, 15, 3, 6, 7};
+    return kMap;
 }
 
 void HeapSort::runVisual(std::vector<SortItem>& items, [[maybe_unused]] const SortConfig& config,

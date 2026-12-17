@@ -3,6 +3,7 @@
 #include <memory>
 #include <vector>
 
+#include <QElapsedTimer>
 #include <QString>
 #include <QTimer>
 #include <QWidget>
@@ -31,6 +32,17 @@ namespace sortlab {
 class ISortAlgorithm;
 }
 
+struct PreviewOptions {
+    int rendererIndex = 0;
+    int spriteIndex = -1;     // -1 = keep default
+    int distIndex = -1;       // -1 = keep default
+    QString algoId;           // empty = keep default
+    bool showStability = false;
+    bool cppMode = false;
+    bool midSwap = false;     // freeze at a Swap event with animation t = 0.5
+    double progress = 0.5;
+};
+
 // "Визуализация" tab: parameters | canvas + Time Machine player + counters | X-ray panel.
 class VisualizationTab : public QWidget {
     Q_OBJECT
@@ -45,11 +57,13 @@ public:
     // verifies the result, walks the whole EventLog back and renders all strategies.
     [[nodiscard]] bool selfCheck(QString* error);
 
-    // Reproducible snapshot state: pick a renderer and jump to a fraction of the recording.
-    void showPreview(int rendererIndex, double progress);
+    // Reproducible snapshot state for `SortLab.exe --screenshot`.
+    void showPreview(const PreviewOptions& opts);
 
 private slots:
     void onGenerate();
+    void onRandomSeed();
+    void onRandomData();
     void onManualInput();
     void onLoadFile();
     void onAlgorithmChanged();
@@ -74,6 +88,8 @@ private:
     void rebuildRecording();
     void refresh();
     void updateCounters();
+    void updateTimeDisplay();
+    void resetStopwatch();
     void setCodeText();
     void highlightCodeLine();
     void updateLegend();
@@ -86,8 +102,8 @@ private:
     [[nodiscard]] ISortRenderer* currentRenderer() const;
 
     // Player primitives (group events so that one tick = one visible step).
-    bool advanceForward(bool animate, int animationMs);
-    bool retreatBackward(bool animate, int animationMs);
+    const sortlab::SortEvent* advanceForward(bool animate, int swapMs, int writeMs);
+    bool retreatBackward(bool animate, int swapMs, int writeMs);
     void refreshActivity();
     [[nodiscard]] double stepsPerSecond() const;
 
@@ -95,14 +111,17 @@ private:
     std::vector<sortlab::SortItem> initial_;
     sortlab::EventLog log_;
     sortlab::SortMetrics metrics_;
+    double pureAlgoMs_ = 0.0;
     int minValue_ = 0;
     int maxValue_ = 0;
     bool bannerDismissed_ = false;
     bool updatingUi_ = false;
     bool playing_ = false;
-    int lastCodeMode_ = 0;
     ThemePalette palette_ = Theme::paletteFor(ThemeMode::Dark);
     QTimer timer_;
+    QTimer stopwatchTimer_;
+    QElapsedTimer playClock_;
+    qint64 accumulatedPlayMs_ = 0;
 
     // renderers (strategies)
     std::unique_ptr<ISortRenderer> barRenderer_;
@@ -142,6 +161,8 @@ private:
     QLabel* swapValue_ = nullptr;
     QLabel* accessValue_ = nullptr;
     QLabel* memoryValue_ = nullptr;
+    QLabel* timeValue_ = nullptr;
+    QLabel* algoTimeSub_ = nullptr;
 
     // x-ray
     QSplitter* splitter_ = nullptr;
@@ -152,5 +173,5 @@ private:
     QButtonGroup* codeGroup_ = nullptr;
     QPlainTextEdit* codeView_ = nullptr;
     QLabel* legendLabel_ = nullptr;
-    int xrayWidth_ = 330;
+    int xrayWidth_ = 360;
 };

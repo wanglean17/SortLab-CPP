@@ -50,20 +50,26 @@ void selectionSortImpl(detail::SortContext<Visual>& ctx) {
 
 std::string_view SelectionSort::pseudocode() const {
     return "for i = 0 .. n - 2:\n"
-           "    minIdx = i\n"
-           "    for j = i + 1 .. n - 1: if A[j] < A[minIdx]:\n"
-           "        minIdx = j\n"
-           "    if minIdx != i: swap(A[i], A[minIdx])";
+           "  minIdx = i\n"
+           "  for j = i + 1 .. n - 1: if A[j] < A[minIdx]:\n"
+           "    minIdx = j\n"
+           "  if minIdx != i: swap(A[i], A[minIdx])";
 }
 
 std::string_view SelectionSort::cppSnippet() const {
-    return "for (std::size_t i = 0; i + 1 < a.size(); ++i) {\n"
-           "    std::size_t minIdx = i;\n"
-           "    for (std::size_t j = i + 1; j < a.size(); ++j) {\n"
-           "        if (a[j] < a[minIdx]) minIdx = j;\n"
-           "    }\n"
-           "    if (minIdx != i) std::swap(a[i], a[minIdx]);\n"
+    return "for (size_t i = 0; i + 1 < n; ++i) {\n"
+           "  size_t minIdx = i;\n"
+           "  for (size_t j = i + 1; j < n; ++j) {\n"
+           "    if (a[j] < a[minIdx])\n"
+           "      minIdx = j;\n"
+           "  }\n"
+           "  if (minIdx != i) std::swap(a[i], a[minIdx]);\n"
            "}";
+}
+
+std::span<const int> SelectionSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {0, 1, 3, 4, 6};
+    return kMap;
 }
 
 void SelectionSort::runVisual(std::vector<SortItem>& items,

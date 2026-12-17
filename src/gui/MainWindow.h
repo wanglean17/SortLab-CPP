@@ -3,10 +3,10 @@
 #include <QMainWindow>
 
 #include "Theme.h"
+#include "VisualizationTab.h"
 
 class QComboBox;
 class QTabWidget;
-class VisualizationTab;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -21,7 +21,7 @@ public:
     [[nodiscard]] bool runSelfCheck(QString* error);
 
     // `SortLab.exe --screenshot`: puts the visualizer into a reproducible state for a snapshot.
-    void showPreview(int rendererIndex, double progress);
+    void showPreview(const PreviewOptions& opts);
 
 private:
     QTabWidget* tabs_ = nullptr;

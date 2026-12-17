@@ -30,11 +30,12 @@ void combSortImpl(detail::SortContext<Visual>& ctx) {
 
         swapped = false;
         ctx.highlightLine(1);
+        ctx.highlightLine(2);
         for (std::size_t i = 0; i + gap < n; ++i) {
             if (ctx.shouldCancel()) return;
-            ctx.highlightLine(2);
+            ctx.highlightLine(3);
             if (ctx.greater(i, i + gap)) {
-                ctx.highlightLine(3);
+                ctx.highlightLine(4);
                 ctx.swap(i, i + gap);
                 swapped = true;
             }
@@ -47,26 +48,30 @@ void combSortImpl(detail::SortContext<Visual>& ctx) {
 }  // namespace
 
 std::string_view CombSort::pseudocode() const {
-    return "while gap > 1 or swapped: gap = max(1, floor(gap / 1.3))\n"
-           "    swapped = false\n"
-           "    for i = 0 .. n - 1 - gap: if A[i] > A[i + gap]:\n"
-           "        swap(A[i], A[i + gap]); swapped = true";
+    return "while gap > 1 or swapped:\n"
+           "  gap = max(1, floor(gap / 1.3)); swapped = false\n"
+           "  for i = 0 .. n - 1 - gap:\n"
+           "    if A[i] > A[i + gap]:\n"
+           "      swap(A[i], A[i + gap]); swapped = true";
 }
 
 std::string_view CombSort::cppSnippet() const {
-    return "std::size_t gap = a.size();\n"
-           "bool swapped = true;\n"
+    return "size_t gap = n; bool swapped = true;\n"
            "while (gap > 1 || swapped) {\n"
-           "    gap = (gap * 10) / 13;\n"
-           "    if (gap < 1) gap = 1;\n"
-           "    swapped = false;\n"
-           "    for (std::size_t i = 0; i + gap < a.size(); ++i) {\n"
-           "        if (a[i] > a[i + gap]) {\n"
-           "            std::swap(a[i], a[i + gap]);\n"
-           "            swapped = true;\n"
-           "        }\n"
+           "  gap = std::max<size_t>(1, gap * 10 / 13);\n"
+           "  swapped = false;\n"
+           "  for (size_t i = 0; i + gap < n; ++i) {\n"
+           "    if (a[i] > a[i + gap]) {\n"
+           "      std::swap(a[i], a[i + gap]);\n"
+           "      swapped = true;\n"
            "    }\n"
+           "  }\n"
            "}";
+}
+
+std::span<const int> CombSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {1, 2, 4, 5, 6};
+    return kMap;
 }
 
 void CombSort::runVisual(std::vector<SortItem>& items, [[maybe_unused]] const SortConfig& config,

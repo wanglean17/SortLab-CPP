@@ -96,6 +96,6 @@ void MainWindow::applyTheme(ThemeMode mode) {
 
 bool MainWindow::runSelfCheck(QString* error) { return visualization_->selfCheck(error); }
 
-void MainWindow::showPreview(int rendererIndex, double progress) {
-    visualization_->showPreview(rendererIndex, progress);
+void MainWindow::showPreview(const PreviewOptions& opts) {
+    visualization_->showPreview(opts);
 }

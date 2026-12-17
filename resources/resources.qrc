@@ -7,5 +7,6 @@
         <file>icons/check.svg</file>
         <file>icons/chevron-up.svg</file>
         <file>icons/chevron-down.svg</file>
+        <file>icons/dice.svg</file>
     </qresource>
 </RCC>

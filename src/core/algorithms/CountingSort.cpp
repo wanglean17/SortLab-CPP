@@ -125,23 +125,29 @@ void countingSortImpl(detail::SortContext<Visual>& ctx) {
 }  // namespace
 
 std::string_view CountingSort::pseudocode() const {
-    return "find minVal, maxVal; span = maxVal - minVal + 1 (guard huge span)\n"
+    return "find minVal, maxVal; span = max - min + 1\n"
            "for x in A: count[x - minVal]++\n"
            "for b = 1 .. span - 1: count[b] += count[b - 1]\n"
-           "for i = n - 1 down to 0: output[--count[A[i] - minVal]] = A[i]\n"
-           "copy output[0..n-1] back to A[0..n-1]";
+           "for i = n - 1..0: out[--count[A[i] - min]] = A[i]\n"
+           "copy out[0..n-1] back to A[0..n-1]";
 }
 
 std::string_view CountingSort::cppSnippet() const {
-    return "const int64_t min64 = minVal, max64 = maxVal;\n"
-           "const size_t span = static_cast<size_t>(max64 - min64 + 1);\n"
-           "std::vector<size_t> count(span, 0);\n"
-           "std::vector<int> out(a.size());\n"
-           "for (int x : a) ++count[static_cast<size_t>(x - min64)];\n"
-           "for (size_t b = 1; b < span; ++b) count[b] += count[b - 1];\n"
-           "for (size_t i = a.size(); i > 0; --i)\n"
-           "    out[--count[static_cast<size_t>(a[i - 1] - min64)]] = a[i - 1];\n"
-           "a = std::move(out);";
+    return "int64_t lo = minVal, hi = maxVal;\n"
+           "size_t span = size_t(hi - lo + 1);\n"
+           "std::vector<size_t> cnt(span, 0);\n"
+           "std::vector<int> out(n);\n"
+           "for (int x : a) ++cnt[size_t(x - lo)];\n"
+           "for (size_t b = 1; b < span; ++b)\n"
+           "  cnt[b] += cnt[b - 1];\n"
+           "for (size_t i = n; i > 0; --i)\n"
+           "  out[--cnt[size_t(a[i - 1] - lo)]] = a[i - 1];\n"
+           "for (size_t i = 0; i < n; ++i) a[i] = out[i];";
+}
+
+std::span<const int> CountingSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {0, 4, 6, 8, 9};
+    return kMap;
 }
 
 void CountingSort::runVisual(std::vector<SortItem>& items,

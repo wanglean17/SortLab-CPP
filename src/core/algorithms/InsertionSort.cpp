@@ -50,22 +50,26 @@ void insertionSortImpl(detail::SortContext<Visual>& ctx) {
 
 std::string_view InsertionSort::pseudocode() const {
     return "for i = 1 .. n - 1:\n"
-           "    key = A[i]; hole = i\n"
-           "    while hole > 0 and A[hole - 1] > key:\n"
-           "        A[hole] = A[hole - 1]; hole = hole - 1\n"
-           "    A[hole] = key";
+           "  key = A[i]; hole = i\n"
+           "  while hole > 0 and A[hole - 1] > key:\n"
+           "    A[hole] = A[hole - 1]; hole--\n"
+           "  A[hole] = key";
 }
 
 std::string_view InsertionSort::cppSnippet() const {
-    return "for (std::size_t i = 1; i < a.size(); ++i) {\n"
-           "    const auto key = a[i];\n"
-           "    std::size_t hole = i;\n"
-           "    while (hole > 0 && a[hole - 1] > key) {\n"
-           "        a[hole] = a[hole - 1];\n"
-           "        --hole;\n"
-           "    }\n"
-           "    a[hole] = key;\n"
+    return "for (size_t i = 1; i < n; ++i) {\n"
+           "  auto key = a[i]; size_t h = i;\n"
+           "  while (h > 0 && a[h - 1] > key) {\n"
+           "    a[h] = a[h - 1];\n"
+           "    --h;\n"
+           "  }\n"
+           "  a[h] = key;\n"
            "}";
+}
+
+std::span<const int> InsertionSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {0, 1, 2, 3, 6};
+    return kMap;
 }
 
 void InsertionSort::runVisual(std::vector<SortItem>& items,

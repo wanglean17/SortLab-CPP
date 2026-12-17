@@ -69,6 +69,7 @@ int partitionRange(detail::SortContext<Visual>& ctx, int lo, int hi,
             if (!ctx.less(static_cast<std::size_t>(i), uh)) break;
             ++i;
         }
+        ctx.highlightLine(3);
         while (j >= i) {
             if (ctx.shouldCancel()) return lo;
             if (!ctx.greater(static_cast<std::size_t>(j), uh)) break;
@@ -77,13 +78,13 @@ int partitionRange(detail::SortContext<Visual>& ctx, int lo, int hi,
         if (i >= j) {
             break;
         }
-        ctx.highlightLine(3);
+        ctx.highlightLine(4);
         ctx.swap(static_cast<std::size_t>(i), static_cast<std::size_t>(j));
         ++i;
         --j;
     }
 
-    ctx.highlightLine(4);
+    ctx.highlightLine(5);
     if (i != hi) {
         ctx.swap(static_cast<std::size_t>(i), uh);
     }
@@ -104,7 +105,7 @@ void quickSortRange(detail::SortContext<Visual>& ctx, int lo, int hi,
         if (ctx.checkCancelNow()) return;
 
         // Recurse into the smaller partition first -> worst-case stack depth <= log2(n).
-        ctx.highlightLine(5);
+        ctx.highlightLine(6);
         if (p - lo < hi - p) {
             quickSortRange(ctx, lo, p - 1, strategy, rng);
             lo = p + 1;
@@ -134,29 +135,39 @@ void quickSortImpl(detail::SortContext<Visual>& ctx, const SortConfig& config) {
 
 std::string_view QuickSort::pseudocode() const {
     return "while lo < hi:\n"
-           "    choose pivot in [lo..hi] and move to A[hi]\n"
-           "    advance i right (A[i] < pivot), j left (A[j] > pivot)\n"
-           "    if i < j: swap(A[i], A[j]); ++i; --j\n"
-           "    swap(A[i], A[hi]); p = i\n"
-           "    quickSort smaller partition, tail-loop on larger";
+           "  choose pivot in [lo..hi], move to A[hi]\n"
+           "  while i <= j and A[i] < pivot: i++\n"
+           "  while j >= i and A[j] > pivot: j--\n"
+           "  if i < j: swap(A[i], A[j]); i++; j--\n"
+           "  swap(A[i], A[hi]); p = i\n"
+           "  recurse smaller part, loop on larger";
 }
 
 std::string_view QuickSort::cppSnippet() const {
-    return "void quickSort(std::vector<int>& a, int lo, int hi) {\n"
-           "    while (lo < hi) {\n"
-           "        const int pivot = a[hi];\n"
-           "        int i = lo, j = hi - 1;\n"
-           "        while (true) {\n"
-           "            while (i <= j && a[i] < pivot) ++i;\n"
-           "            while (j >= i && a[j] > pivot) --j;\n"
-           "            if (i >= j) break;\n"
-           "            std::swap(a[i++], a[j--]);\n"
-           "        }\n"
-           "        std::swap(a[i], a[hi]);\n"
-           "        if (i - lo < hi - i) { quickSort(a, lo, i - 1); lo = i + 1; }\n"
-           "        else                 { quickSort(a, i + 1, hi); hi = i - 1; }\n"
+    return "void quickSort(Vec& a, int lo, int hi) {\n"
+           "  while (lo < hi) {\n"
+           "    int p = choosePivot(a, lo, hi);\n"
+           "    std::swap(a[p], a[hi]);\n"
+           "    int i = lo, j = hi - 1;\n"
+           "    while (true) {\n"
+           "      while (i <= j && a[i] < a[hi]) ++i;\n"
+           "      while (j >= i && a[j] > a[hi]) --j;\n"
+           "      if (i >= j) break;\n"
+           "      std::swap(a[i++], a[j--]);\n"
            "    }\n"
+           "    std::swap(a[i], a[hi]);\n"
+           "    if (i - lo < hi - i) {\n"
+           "      quickSort(a, lo, i - 1); lo = i + 1;\n"
+           "    } else {\n"
+           "      quickSort(a, i + 1, hi); hi = i - 1;\n"
+           "    }\n"
+           "  }\n"
            "}";
+}
+
+std::span<const int> QuickSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {1, 2, 6, 7, 9, 11, 12};
+    return kMap;
 }
 
 void QuickSort::runVisual(std::vector<SortItem>& items, const SortConfig& config,

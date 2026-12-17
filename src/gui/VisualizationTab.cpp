@@ -16,10 +16,12 @@
 #include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRandomGenerator>
 #include <QScrollArea>
 #include <QSlider>
 #include <QSpinBox>
@@ -27,6 +29,7 @@
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextEdit>
+#include <QTextOption>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -44,7 +47,12 @@ namespace {
 constexpr int kMaxElements = 300;
 constexpr int kMinElements = 5;
 constexpr int kSpriteSoftLimit = 25;
-constexpr int kEventsPerStepWindow = 24;  // how far back we look for the last Compare/Swap
+constexpr int kEventsPerStepWindow = 24;  // how far back we look for the last Compare/Swap/Write
+constexpr int kStepSwapAnimMs = 260;
+constexpr int kStepWriteAnimMs = 200;
+constexpr int kPlaySwapAnimMs = 250;
+constexpr int kPlayWriteAnimMs = 175;
+constexpr double kFullAnimMaxRate = 15.0;
 
 QString qs(std::string_view sv) {
     return QString::fromUtf8(sv.data(), static_cast<qsizetype>(sv.size()));
@@ -70,22 +78,53 @@ QString distributionName(ArrayDistribution d) {
 
 QString formatBytes(std::size_t bytes) {
     if (bytes < 1024) return QStringLiteral("%1 Б").arg(bytes);
-    if (bytes < 1024 * 1024) return QStringLiteral("%1 КиБ").arg(static_cast<double>(bytes) / 1024.0, 0, 'f', 1);
+    if (bytes < 1024 * 1024) {
+        return QStringLiteral("%1 КиБ").arg(static_cast<double>(bytes) / 1024.0, 0, 'f', 1);
+    }
     return QStringLiteral("%1 МиБ").arg(static_cast<double>(bytes) / (1024.0 * 1024.0), 0, 'f', 2);
 }
 
-QFrame* makeMetricCard(const QString& title, QLabel** valueOut, QWidget* parent) {
+QString formatPlaybackTime(qint64 ms) {
+    const double sec = static_cast<double>(std::max<qint64>(0, ms)) / 1000.0;
+    if (sec < 60.0) {
+        return QStringLiteral("%1 с").arg(sec, 0, 'f', 1);
+    }
+    const int mins = static_cast<int>(sec) / 60;
+    const double rem = sec - mins * 60.0;
+    return QStringLiteral("%1:%2").arg(mins).arg(rem, 4, 'f', 1, QLatin1Char('0'));
+}
+
+QString formatAlgoTime(double ms) {
+    if (ms < 0.01) {
+        return QStringLiteral("алг.: %1 мс").arg(ms, 0, 'f', 3);
+    }
+    if (ms < 10.0) {
+        return QStringLiteral("алг.: %1 мс").arg(ms, 0, 'f', 2);
+    }
+    return QStringLiteral("алг.: %1 мс").arg(ms, 0, 'f', 1);
+}
+
+QFrame* makeMetricCard(const QString& title, QLabel** valueOut, QWidget* parent,
+                       QLabel** subOut = nullptr) {
     auto* card = new QFrame(parent);
     card->setObjectName(QStringLiteral("metricCard"));
     auto* lay = new QVBoxLayout(card);
-    lay->setContentsMargins(12, 8, 12, 8);
-    lay->setSpacing(0);
+    lay->setContentsMargins(10, 7, 10, 7);
+    lay->setSpacing(1);
     auto* t = new QLabel(title, card);
     t->setObjectName(QStringLiteral("metricTitle"));
     auto* v = new QLabel(QStringLiteral("0"), card);
     v->setObjectName(QStringLiteral("metricValue"));
     lay->addWidget(t);
     lay->addWidget(v);
+    if (subOut != nullptr) {
+        auto* sub = new QLabel(card);
+        sub->setObjectName(QStringLiteral("metricSub"));
+        lay->addWidget(sub);
+        *subOut = sub;
+    } else {
+        lay->addStretch(1);
+    }
     *valueOut = v;
     return card;
 }
@@ -100,6 +139,8 @@ VisualizationTab::VisualizationTab(QWidget* parent)
     buildUi();
 
     connect(&timer_, &QTimer::timeout, this, &VisualizationTab::onTick);
+    stopwatchTimer_.setInterval(100);
+    connect(&stopwatchTimer_, &QTimer::timeout, this, &VisualizationTab::updateTimeDisplay);
     canvas_->setLog(&log_);
 
     onRendererChanged();
@@ -136,7 +177,7 @@ void VisualizationTab::buildUi() {
     splitter_->setStretchFactor(0, 0);
     splitter_->setStretchFactor(1, 1);
     splitter_->setStretchFactor(2, 0);
-    splitter_->setSizes({320, 740, xrayWidth_});
+    splitter_->setSizes({310, 710, xrayWidth_});
     root->addWidget(splitter_);
 
     connect(splitter_, &QSplitter::splitterMoved, this, [this] {
@@ -198,20 +239,40 @@ QWidget* VisualizationTab::buildParamsPanel() {
     maxSpin_ = new QSpinBox(dataBox);
     maxSpin_->setRange(-100000, 100000);
     maxSpin_->setValue(75);
-    seedSpin_ = new QSpinBox(dataBox);
+
+    auto* seedRow = new QWidget(dataBox);
+    auto* seedRowLay = new QHBoxLayout(seedRow);
+    seedRowLay->setContentsMargins(0, 0, 0, 0);
+    seedRowLay->setSpacing(4);
+    seedSpin_ = new QSpinBox(seedRow);
     seedSpin_->setRange(0, 2147483647);
     seedSpin_->setValue(42);
+    const QIcon diceIcon(QStringLiteral(":/icons/dice.svg"));
+    auto* randomSeedBtn = new QToolButton(seedRow);
+    randomSeedBtn->setObjectName(QStringLiteral("iconBtn"));
+    randomSeedBtn->setIcon(diceIcon);
+    randomSeedBtn->setIconSize(QSize(16, 16));
+    randomSeedBtn->setFixedSize(28, 28);
+    randomSeedBtn->setToolTip(QStringLiteral("Случайный seed"));
+    seedRowLay->addWidget(seedSpin_, 1);
+    seedRowLay->addWidget(randomSeedBtn);
+
     dataForm->addRow(QStringLiteral("Распределение"), distCombo_);
     dataForm->addRow(QStringLiteral("Размер n"), sizeSpin_);
     dataForm->addRow(QStringLiteral("Минимум"), minSpin_);
     dataForm->addRow(QStringLiteral("Максимум"), maxSpin_);
-    dataForm->addRow(QStringLiteral("Seed"), seedSpin_);
+    dataForm->addRow(QStringLiteral("Seed"), seedRow);
     dataLay->addLayout(dataForm);
+
     auto* genBtn = new QPushButton(QStringLiteral("Сгенерировать"), dataBox);
     genBtn->setProperty("accent", true);
+    auto* randomDataBtn = new QPushButton(diceIcon, QStringLiteral("Случайные данные"), dataBox);
+    randomDataBtn->setIconSize(QSize(15, 15));
+    randomDataBtn->setToolTip(QStringLiteral("Случайно выбрать распределение, размер, диапазон и seed"));
     auto* manualBtn = new QPushButton(QStringLiteral("Ручной ввод…"), dataBox);
     auto* loadBtn = new QPushButton(QStringLiteral("Загрузить TXT/CSV…"), dataBox);
     dataLay->addWidget(genBtn);
+    dataLay->addWidget(randomDataBtn);
     dataLay->addWidget(manualBtn);
     dataLay->addWidget(loadBtn);
     lay->addWidget(dataBox);
@@ -228,7 +289,7 @@ QWidget* VisualizationTab::buildParamsPanel() {
         spriteCombo_->addItem(SpriteRenderer::spriteName(i));
     }
     stabilityCheck_ = new QCheckBox(QStringLiteral("Показать устойчивость"), viewBox);
-    stabilityCheck_->setToolTip(QStringLiteral("Цветная метка и номер originalIndex под каждым столбцом"));
+    stabilityCheck_->setToolTip(QStringLiteral("Цветная метка и номер originalIndex под каждым элементом"));
     viewForm_->addRow(QStringLiteral("Вид"), rendererCombo_);
     viewForm_->addRow(QStringLiteral("Спрайт"), spriteCombo_);
     viewForm_->addRow(stabilityCheck_);
@@ -244,6 +305,8 @@ QWidget* VisualizationTab::buildParamsPanel() {
     }
 
     connect(genBtn, &QPushButton::clicked, this, &VisualizationTab::onGenerate);
+    connect(randomSeedBtn, &QToolButton::clicked, this, &VisualizationTab::onRandomSeed);
+    connect(randomDataBtn, &QPushButton::clicked, this, &VisualizationTab::onRandomData);
     connect(manualBtn, &QPushButton::clicked, this, &VisualizationTab::onManualInput);
     connect(loadBtn, &QPushButton::clicked, this, &VisualizationTab::onLoadFile);
     connect(algoCombo_, &QComboBox::currentIndexChanged, this, &VisualizationTab::onAlgorithmChanged);
@@ -255,7 +318,8 @@ QWidget* VisualizationTab::buildParamsPanel() {
         canvas_->update();
     });
     connect(stabilityCheck_, &QCheckBox::toggled, this, [this](bool on) {
-        canvas_->setShowStability(on);
+        const int idx = rendererCombo_->currentIndex();
+        canvas_->setShowStability((idx == 0 || idx == 1) && on);
     });
     return panel;
 }
@@ -341,15 +405,17 @@ QWidget* VisualizationTab::buildCenterPanel() {
     playerLay->addLayout(row3);
     lay->addWidget(player);
 
-    // Live counters.
+    // Live counters (5 cards: Comparisons, Swaps, Array Accesses, Peak Memory, Time).
     auto* metrics = new QHBoxLayout;
-    metrics->setSpacing(8);
+    metrics->setSpacing(6);
     metrics->addWidget(makeMetricCard(QStringLiteral("Сравнения"), &compareValue_, panel));
     metrics->addWidget(makeMetricCard(QStringLiteral("Перестановки"), &swapValue_, panel));
-    metrics->addWidget(makeMetricCard(QStringLiteral("Обращения к массиву"), &accessValue_, panel));
-    metrics->addWidget(makeMetricCard(QStringLiteral("Пик. доп. память"), &memoryValue_, panel));
+    metrics->addWidget(makeMetricCard(QStringLiteral("Обращения"), &accessValue_, panel));
+    metrics->addWidget(makeMetricCard(QStringLiteral("Доп. память"), &memoryValue_, panel));
+    metrics->addWidget(makeMetricCard(QStringLiteral("Время"), &timeValue_, panel, &algoTimeSub_));
     lay->addLayout(metrics);
-    accessValue_->setToolTip(QStringLiteral("Оценка по записанным событиям: 2·сравнения + 4·обмены + записи"));
+    accessValue_->setToolTip(QStringLiteral("Оценка обращений к массиву: 2·сравнения + 4·обмены + записи"));
+    timeValue_->setToolTip(QStringLiteral("Время воспроизведения визуализации (снизу — чистый расчёт алгоритма)"));
 
     connect(playBtn_, &QPushButton::clicked, this, &VisualizationTab::onPlayPause);
     connect(forwardBtn_, &QPushButton::clicked, this, &VisualizationTab::onStepForward);
@@ -365,7 +431,7 @@ QWidget* VisualizationTab::buildCenterPanel() {
 QWidget* VisualizationTab::buildXrayPanel() {
     auto* panel = new QFrame;
     panel->setObjectName(QStringLiteral("xrayPanel"));
-    panel->setMinimumWidth(240);
+    panel->setMinimumWidth(260);
     xrayPanel_ = panel;
     auto* lay = new QVBoxLayout(panel);
     lay->setContentsMargins(10, 10, 10, 10);
@@ -392,7 +458,8 @@ QWidget* VisualizationTab::buildXrayPanel() {
     codeView_ = new QPlainTextEdit(panel);
     codeView_->setObjectName(QStringLiteral("codeView"));
     codeView_->setReadOnly(true);
-    codeView_->setLineWrapMode(QPlainTextEdit::NoWrap);
+    codeView_->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    codeView_->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     lay->addWidget(codeView_, 1);
 
     auto* legendTitle = new QLabel(QStringLiteral("Легенда цветов"), panel);
@@ -414,7 +481,9 @@ void VisualizationTab::setThemePalette(const ThemePalette& palette) {
     palette_ = palette;
     canvas_->setThemePalette(palette);
     updateLegend();
+    refreshActivity();
     highlightCodeLine();
+    canvas_->update();
 }
 
 void VisualizationTab::updateLegend() {
@@ -471,6 +540,43 @@ void VisualizationTab::onGenerate() {
     } catch (const std::exception& e) {
         QMessageBox::warning(this, QStringLiteral("Генерация"), QString::fromUtf8(e.what()));
     }
+}
+
+void VisualizationTab::onRandomSeed() {
+    seedSpin_->setValue(QRandomGenerator::global()->bounded(1, 1'000'000));
+    onGenerate();
+}
+
+void VisualizationTab::onRandomData() {
+    auto* rng = QRandomGenerator::global();
+    const int distIdx = rng->bounded(distCombo_->count());
+    const bool isSpriteMode = (rendererCombo_->currentIndex() == 1);
+    const int n = isSpriteMode ? rng->bounded(10, 21) : rng->bounded(10, 41);
+
+    int minVal = 0;
+    int maxVal = 60;
+    if (rng->bounded(100) < 65) {
+        minVal = -rng->bounded(10, 61);
+        maxVal = rng->bounded(20, 91);
+    } else {
+        minVal = rng->bounded(0, 16);
+        maxVal = rng->bounded(40, 101);
+    }
+    const int seed = rng->bounded(1, 1'000'000);
+
+    {
+        QSignalBlocker b1(distCombo_);
+        QSignalBlocker b2(sizeSpin_);
+        QSignalBlocker b3(minSpin_);
+        QSignalBlocker b4(maxSpin_);
+        QSignalBlocker b5(seedSpin_);
+        distCombo_->setCurrentIndex(distIdx);
+        sizeSpin_->setValue(n);
+        minSpin_->setValue(minVal);
+        maxSpin_->setValue(maxVal);
+        seedSpin_->setValue(seed);
+    }
+    onGenerate();
 }
 
 void VisualizationTab::onManualInput() {
@@ -564,10 +670,12 @@ void VisualizationTab::onAlgorithmChanged() {
 
 void VisualizationTab::rebuildRecording() {
     setPlaying(false);
+    resetStopwatch();
     canvas_->stopAnimation();
     ISortAlgorithm* algo = currentAlgorithm();
     if (algo == nullptr || initial_.empty()) {
         log_.clear();
+        pureAlgoMs_ = 0.0;
         refresh();
         return;
     }
@@ -575,6 +683,15 @@ void VisualizationTab::rebuildRecording() {
     cfg.pivot = static_cast<PivotStrategy>(pivotCombo_->currentData().toInt());
     cfg.gaps = static_cast<GapSequence>(gapCombo_->currentData().toInt());
     cfg.seed = static_cast<std::uint64_t>(seedSpin_->value());
+
+    // Measure pure algorithm calculation time without visual event recording overhead.
+    {
+        std::vector<SortItem> benchCopy = initial_;
+        SortMetrics benchMetrics;
+        CancelFlag noCancel{false};
+        algo->runBenchmark(benchCopy, cfg, benchMetrics, noCancel);
+        pureAlgoMs_ = benchMetrics.elapsedMicroseconds / 1000.0;
+    }
 
     std::vector<SortItem> work = initial_;
     metrics_.reset();
@@ -603,10 +720,13 @@ void VisualizationTab::onRendererChanged() {
     const int idx = rendererCombo_->currentIndex();
     canvas_->setRenderer(currentRenderer());
     viewForm_->setRowVisible(spriteCombo_, idx == 1);
-    stabilityCheck_->setEnabled(idx == 0);
-    stabilityCheck_->setToolTip(idx == 0 ? QStringLiteral("Цветная метка и номер originalIndex под каждым столбцом")
-                                         : QStringLiteral("Доступно только для вида «Столбцы»"));
-    canvas_->setShowStability(idx == 0 && stabilityCheck_->isChecked());
+    const bool supportsStability = (idx == 0 || idx == 1);
+    stabilityCheck_->setEnabled(supportsStability);
+    stabilityCheck_->setToolTip(
+        supportsStability
+            ? QStringLiteral("Цветная метка и номер originalIndex под каждым элементом")
+            : QStringLiteral("Доступно для видов «Столбцы» и «SVG-спрайты»"));
+    canvas_->setShowStability(supportsStability && stabilityCheck_->isChecked());
     if (idx == 1) bannerDismissed_ = false;
     updateBanner();
     refresh();
@@ -623,7 +743,7 @@ void VisualizationTab::updateBanner() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Player ("Time Machine")
+// Player ("Time Machine") & Stopwatch
 // ---------------------------------------------------------------------------------------------
 
 double VisualizationTab::stepsPerSecond() const {
@@ -643,14 +763,49 @@ void VisualizationTab::onSpeedChanged() {
     if (timer_.isActive()) timer_.setInterval(timerIntervalFor(rate));
 }
 
+void VisualizationTab::resetStopwatch() {
+    accumulatedPlayMs_ = 0;
+    playClock_.invalidate();
+    stopwatchTimer_.stop();
+    updateTimeDisplay();
+}
+
+void VisualizationTab::updateTimeDisplay() {
+    if (timeValue_ == nullptr || algoTimeSub_ == nullptr) return;
+    qint64 totalMs = accumulatedPlayMs_;
+    if (playing_ && playClock_.isValid()) {
+        totalMs += playClock_.elapsed();
+    }
+    timeValue_->setText(formatPlaybackTime(totalMs));
+    algoTimeSub_->setText(formatAlgoTime(pureAlgoMs_));
+}
+
 void VisualizationTab::setPlaying(bool playing) {
+    if (playing_ == playing) {
+        if (!playing) {
+            timer_.stop();
+            stopwatchTimer_.stop();
+        }
+        playBtn_->setText(playing ? QStringLiteral("Пауза") : QStringLiteral("Старт"));
+        updateButtons();
+        return;
+    }
+
     playing_ = playing;
     if (playing) {
+        playClock_.start();
+        stopwatchTimer_.start();
         timer_.start(timerIntervalFor(stepsPerSecond()));
     } else {
+        if (playClock_.isValid()) {
+            accumulatedPlayMs_ += playClock_.elapsed();
+            playClock_.invalidate();
+        }
+        stopwatchTimer_.stop();
         timer_.stop();
     }
     playBtn_->setText(playing ? QStringLiteral("Пауза") : QStringLiteral("Старт"));
+    updateTimeDisplay();
     updateButtons();
 }
 
@@ -663,8 +818,8 @@ void VisualizationTab::updateButtons() {
     timeline_->setEnabled(has);
 }
 
-bool VisualizationTab::advanceForward(bool animate, int animationMs) {
-    if (log_.atEnd()) return false;
+const SortEvent* VisualizationTab::advanceForward(bool animate, int swapMs, int writeMs) {
+    if (log_.atEnd()) return nullptr;
     const SortEvent* major = nullptr;
     while (!log_.atEnd()) {
         log_.stepForward();
@@ -674,19 +829,27 @@ bool VisualizationTab::advanceForward(bool animate, int animationMs) {
             break;
         }
     }
-    if (animate && major != nullptr && major->type == SortEventType::Swap) {
-        canvas_->startSwapAnimation(major->a, major->b, animationMs);
+    if (animate && major != nullptr) {
+        if (major->type == SortEventType::Swap) {
+            canvas_->startSwapAnimation(major->a, major->b, swapMs);
+        } else if (major->type == SortEventType::Write) {
+            canvas_->startWriteAnimation(major->a, writeMs);
+        }
     }
-    return true;
+    return major;
 }
 
-bool VisualizationTab::retreatBackward(bool animate, int animationMs) {
+bool VisualizationTab::retreatBackward(bool animate, int swapMs, int writeMs) {
     if (log_.atStart()) return false;
     log_.stepBackward();
     const SortEvent reverted = log_.events()[log_.cursor()];
     while (!log_.atStart() && !isMajor(log_.events()[log_.cursor() - 1])) log_.stepBackward();
-    if (animate && reverted.type == SortEventType::Swap) {
-        canvas_->startSwapAnimation(reverted.a, reverted.b, animationMs);
+    if (animate) {
+        if (reverted.type == SortEventType::Swap) {
+            canvas_->startSwapAnimation(reverted.a, reverted.b, swapMs);
+        } else if (reverted.type == SortEventType::Write) {
+            canvas_->startWriteAnimation(reverted.a, writeMs);
+        }
     }
     return true;
 }
@@ -698,6 +861,7 @@ void VisualizationTab::onPlayPause() {
     }
     if (log_.empty()) return;
     if (log_.atEnd()) {
+        resetStopwatch();
         log_.rewind();
         canvas_->stopAnimation();
         refresh();
@@ -707,29 +871,57 @@ void VisualizationTab::onPlayPause() {
 
 void VisualizationTab::onTick() {
     const double rate = stepsPerSecond();
-    const int interval = timerIntervalFor(rate);
+    const int baseInterval = timerIntervalFor(rate);
     const int steps = stepsPerTickFor(rate);
+
+    const bool fullAnim = (steps == 1 && rate <= kFullAnimMaxRate);
+    const int swapMs =
+        fullAnim ? kPlaySwapAnimMs : std::max(25, qRound(kPlaySwapAnimMs * kFullAnimMaxRate / rate));
+    const int writeMs =
+        fullAnim ? kPlayWriteAnimMs : std::max(25, qRound(kPlayWriteAnimMs * kFullAnimMaxRate / rate));
+
+    const SortEvent* lastMajor = nullptr;
     for (int i = 0; i < steps; ++i) {
-        if (!advanceForward(steps == 1, static_cast<int>(interval * 0.9))) break;
+        const SortEvent* ev = advanceForward(steps == 1, swapMs, writeMs);
+        if (ev == nullptr) break;
+        lastMajor = ev;
     }
+
+    // In sprite mode at readable speeds (<= 15 steps/s), let the parabolic swap arc or
+    // write bounce finish cleanly before firing the next step.
+    if (playing_ && steps == 1 && fullAnim && currentRenderer()->supportsSwapAnimation()) {
+        int nextInterval = baseInterval;
+        if (lastMajor != nullptr && lastMajor->type == SortEventType::Swap) {
+            nextInterval = std::max(baseInterval, swapMs + 15);
+        } else if (lastMajor != nullptr && lastMajor->type == SortEventType::Write) {
+            nextInterval = std::max(baseInterval, writeMs + 10);
+        }
+        if (timer_.interval() != nextInterval) {
+            timer_.setInterval(nextInterval);
+        }
+    } else if (playing_ && timer_.interval() != baseInterval) {
+        timer_.setInterval(baseInterval);
+    }
+
     refresh();
     if (log_.atEnd()) setPlaying(false);
 }
 
 void VisualizationTab::onStepForward() {
     setPlaying(false);
-    advanceForward(true, 350);
+    advanceForward(true, kStepSwapAnimMs, kStepWriteAnimMs);
     refresh();
 }
 
 void VisualizationTab::onStepBackward() {
     setPlaying(false);
-    retreatBackward(true, 350);
+    retreatBackward(true, kStepSwapAnimMs, kStepWriteAnimMs);
     refresh();
 }
 
 void VisualizationTab::onReset() {
     setPlaying(false);
+    resetStopwatch();
     canvas_->stopAnimation();
     log_.rewind();
     refresh();
@@ -759,25 +951,90 @@ void VisualizationTab::onToggleXray(bool visible) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Refresh (counters, timeline, X-ray)
+// Refresh (status banner, counters, timeline, X-ray)
 // ---------------------------------------------------------------------------------------------
 
 void VisualizationTab::refreshActivity() {
-    Activity a = Activity::None;
+    if (log_.empty() || log_.atStart()) {
+        canvas_->setActivity(Activity::None);
+        canvas_->setStatusBanner(QStringLiteral("Готово к запуску"), palette_.normal);
+        return;
+    }
+    if (log_.atEnd()) {
+        canvas_->setActivity(Activity::None);
+        canvas_->setStatusBanner(QStringLiteral("Массив отсортирован"), palette_.sorted);
+        return;
+    }
+
     const auto events = log_.events();
     const std::size_t cursor = log_.cursor();
+    const auto& items = log_.state().items;
+    const auto validIdx = [&](int idx) {
+        return idx >= 0 && static_cast<std::size_t>(idx) < items.size();
+    };
+
+    Activity activity = Activity::None;
     for (std::size_t k = 0; k < static_cast<std::size_t>(kEventsPerStepWindow) && k < cursor; ++k) {
         const SortEvent& e = events[cursor - 1 - k];
         if (e.type == SortEventType::Compare) {
-            a = Activity::Compare;
+            activity = Activity::Compare;
             break;
         }
-        if (e.type == SortEventType::Swap || e.type == SortEventType::Write) {
-            a = Activity::Swap;
+        if (e.type == SortEventType::Swap) {
+            activity = Activity::Swap;
+            break;
+        }
+        if (e.type == SortEventType::Write) {
+            activity = Activity::Write;
             break;
         }
     }
-    canvas_->setActivity(a);
+    canvas_->setActivity(activity);
+
+    // Find the nearest informative event at or before cursor - 1 for the top status banner.
+    QString statusText = QStringLiteral("Шаг алгоритма");
+    QColor statusColor = palette_.inRange;
+    for (std::size_t k = 0; k < static_cast<std::size_t>(kEventsPerStepWindow) && k < cursor; ++k) {
+        const SortEvent& e = events[cursor - 1 - k];
+        if (e.type == SortEventType::Compare && validIdx(e.a) && validIdx(e.b)) {
+            statusText = QStringLiteral("Сравнение: A[%1] (%2) и A[%3] (%4)")
+                             .arg(e.a)
+                             .arg(items[static_cast<std::size_t>(e.a)].value)
+                             .arg(e.b)
+                             .arg(items[static_cast<std::size_t>(e.b)].value);
+            statusColor = palette_.compare;
+            break;
+        }
+        if (e.type == SortEventType::Swap && validIdx(e.a) && validIdx(e.b)) {
+            statusText = QStringLiteral("Обмен: A[%1] (%2) ↔ A[%3] (%4)")
+                             .arg(e.a)
+                             .arg(items[static_cast<std::size_t>(e.a)].value)
+                             .arg(e.b)
+                             .arg(items[static_cast<std::size_t>(e.b)].value);
+            statusColor = palette_.swap;
+            break;
+        }
+        if (e.type == SortEventType::Write && validIdx(e.a)) {
+            statusText = QStringLiteral("Запись / сдвиг: A[%1] ← %2").arg(e.a).arg(e.item.value);
+            statusColor = palette_.swap;
+            break;
+        }
+        if (e.type == SortEventType::SetPivot && validIdx(e.a)) {
+            statusText = QStringLiteral("Опорный элемент (pivot): A[%1] = %2")
+                             .arg(e.a)
+                             .arg(items[static_cast<std::size_t>(e.a)].value);
+            statusColor = palette_.pivot;
+            break;
+        }
+        if (e.type == SortEventType::MarkSorted && validIdx(e.a)) {
+            statusText = QStringLiteral("Зафиксирован на месте: A[%1] = %2")
+                             .arg(e.a)
+                             .arg(items[static_cast<std::size_t>(e.a)].value);
+            statusColor = palette_.sorted;
+            break;
+        }
+    }
+    canvas_->setStatusBanner(statusText, statusColor);
 }
 
 void VisualizationTab::refresh() {
@@ -790,6 +1047,7 @@ void VisualizationTab::refresh() {
     }
     stepLabel_->setText(QStringLiteral("%1 / %2").arg(log_.cursor()).arg(log_.size()));
     updateCounters();
+    updateTimeDisplay();
     highlightCodeLine();
     updateButtons();
     canvas_->update();
@@ -825,9 +1083,7 @@ void VisualizationTab::setCodeText() {
         if (i + 1 < lines.size()) numbered += QLatin1Char('\n');
     }
     codeView_->setPlainText(numbered);
-    codeView_->setToolTip(cpp ? QStringLiteral("Подсветка в режиме C++ — приблизительная: события "
-                                               "HighlightLine привязаны к строкам псевдокода")
-                              : QString());
+    codeView_->setToolTip(QString());
 }
 
 void VisualizationTab::highlightCodeLine() {
@@ -835,37 +1091,92 @@ void VisualizationTab::highlightCodeLine() {
     const ISortAlgorithm* algo = currentAlgorithm();
     const int line = log_.state().line;
     if (algo != nullptr && line >= 0) {
-        int target = line;
-        if (codeGroup_->checkedId() == 1) {
-            const int pseudoLines = qs(algo->pseudocode()).count(QLatin1Char('\n')) + 1;
-            const int cppLines = codeView_->document()->blockCount();
-            target = pseudoLines <= 1 ? 0 : qRound(static_cast<double>(line) * (cppLines - 1) / (pseudoLines - 1));
-        }
-        const QTextBlock block = codeView_->document()->findBlockByNumber(target);
-        if (block.isValid()) {
-            QTextEdit::ExtraSelection sel;
-            QColor bg = palette_.accent;
-            bg.setAlpha(palette_.mode == ThemeMode::Dark ? 110 : 70);
-            sel.format.setBackground(bg);
-            sel.format.setProperty(QTextFormat::FullWidthSelection, true);
-            sel.cursor = QTextCursor(block);
-            selections.append(sel);
-            codeView_->setExtraSelections(selections);
-            QTextCursor c(block);
-            QSignalBlocker blocker(codeView_);
-            codeView_->setTextCursor(c);
-            codeView_->ensureCursorVisible();
-            return;
+        const int target =
+            (codeGroup_->checkedId() == 1) ? algo->mapPseudocodeToCppLine(line) : line;
+        if (target >= 0) {
+            const QTextBlock block = codeView_->document()->findBlockByNumber(target);
+            if (block.isValid()) {
+                QTextEdit::ExtraSelection sel;
+                QColor bg = palette_.accent;
+                bg.setAlpha(palette_.mode == ThemeMode::Dark ? 110 : 70);
+                sel.format.setBackground(bg);
+                sel.format.setProperty(QTextFormat::FullWidthSelection, true);
+                QTextCursor selCursor(block);
+                selCursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+                sel.cursor = selCursor;
+                selections.append(sel);
+                codeView_->setExtraSelections(selections);
+                QTextCursor c(block);
+                QSignalBlocker blocker(codeView_);
+                codeView_->setTextCursor(c);
+                codeView_->ensureCursorVisible();
+                return;
+            }
         }
     }
     codeView_->setExtraSelections(selections);
 }
 
-void VisualizationTab::showPreview(int rendererIndex, double progress) {
-    rendererCombo_->setCurrentIndex(std::clamp(rendererIndex, 0, rendererCombo_->count() - 1));
-    const double p = std::clamp(progress, 0.0, 1.0);
-    log_.seek(static_cast<std::size_t>(p * static_cast<double>(log_.size())));
+void VisualizationTab::showPreview(const PreviewOptions& opts) {
+    if (!opts.algoId.isEmpty()) {
+        const auto algos = AlgorithmRegistry::investigated();
+        for (std::size_t i = 0; i < algos.size(); ++i) {
+            if (qs(algos[i]->id()) == opts.algoId) {
+                algoCombo_->setCurrentIndex(static_cast<int>(i));
+                break;
+            }
+        }
+    }
+    if (opts.distIndex >= 0 && opts.distIndex < distCombo_->count()) {
+        distCombo_->setCurrentIndex(opts.distIndex);
+        onGenerate();
+    }
+    rendererCombo_->setCurrentIndex(std::clamp(opts.rendererIndex, 0, rendererCombo_->count() - 1));
+    if (opts.spriteIndex >= 0 && opts.spriteIndex < spriteCombo_->count()) {
+        spriteCombo_->setCurrentIndex(opts.spriteIndex);
+    }
+    stabilityCheck_->setChecked(opts.showStability);
+    if (opts.cppMode) {
+        cppBtn_->setChecked(true);
+        onCodeModeChanged();
+    } else {
+        pseudoBtn_->setChecked(true);
+        onCodeModeChanged();
+    }
+
+    const double p = std::clamp(opts.progress, 0.0, 1.0);
+    std::size_t targetCursor = static_cast<std::size_t>(p * static_cast<double>(log_.size()));
+    if (opts.midSwap && !log_.empty()) {
+        const auto events = log_.events();
+        // Find the first Swap event at or after targetCursor (or search backwards if none after).
+        std::size_t swapPos = events.size();
+        for (std::size_t i = targetCursor; i < events.size(); ++i) {
+            if (events[i].type == SortEventType::Swap) {
+                swapPos = i + 1;
+                break;
+            }
+        }
+        if (swapPos == events.size()) {
+            for (std::size_t i = std::min(targetCursor, events.size()); i > 0; --i) {
+                if (events[i - 1].type == SortEventType::Swap) {
+                    swapPos = i;
+                    break;
+                }
+            }
+        }
+        if (swapPos < events.size()) {
+            targetCursor = swapPos;
+        }
+    }
+
+    log_.seek(targetCursor);
     refresh();
+    if (opts.midSwap) {
+        const SortEvent* last = log_.lastApplied();
+        if (last != nullptr && last->type == SortEventType::Swap) {
+            canvas_->setSwapAnimationPreview(last->a, last->b, 0.5);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

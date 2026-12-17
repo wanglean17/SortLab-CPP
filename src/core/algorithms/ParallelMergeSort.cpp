@@ -34,6 +34,7 @@ void visualMergeRanges(detail::SortContext<true>& ctx, TrackedVector<SortItem>& 
     while (i <= mid && j <= hi) {
         ctx.highlightLine(4);
         ctx.recordAuxCompare(i, j);
+        ctx.highlightLine(5);
         if (aux[i].value <= aux[j].value) {
             ctx.write(out, aux[i++]);
         } else {
@@ -43,7 +44,7 @@ void visualMergeRanges(detail::SortContext<true>& ctx, TrackedVector<SortItem>& 
         ++out;
     }
 
-    ctx.highlightLine(5);
+    ctx.highlightLine(6);
     while (i <= mid) {
         ctx.write(out, aux[i++]);
         if (isRoot) ctx.markSorted(out);
@@ -170,28 +171,40 @@ void parallelMergeSortRec(std::vector<SortItem>& items, TrackedVector<SortItem>&
 
 std::string_view ParallelMergeSort::pseudocode() const {
     return "if lo >= hi: return\n"
-           "mid = (lo + hi) / 2; spawn thread for left half if len >= cutoff and threads > 1\n"
-           "sort right half on current thread; join left thread\n"
+           "mid = (lo+hi)/2; spawn thread for [lo..mid]\n"
+           "sort [mid+1..hi] on current thread; join\n"
            "copy A[lo..hi] into aux[lo..hi]\n"
-           "merge aux[lo..mid] and aux[mid+1..hi] into A[lo..hi] (<=)\n"
+           "while i <= mid and j <= hi: compare aux[i], aux[j]\n"
+           "  A[k++] = min(aux[i], aux[j])\n"
            "copy remaining tail into A";
 }
 
 std::string_view ParallelMergeSort::cppSnippet() const {
-    return "void parallelMergeSort(std::vector<int>& a, std::vector<int>& aux,\n"
-           "                       size_t lo, size_t hi, int threads) {\n"
-           "    if (lo >= hi) return;\n"
-           "    size_t mid = lo + (hi - lo) / 2;\n"
-           "    if (threads > 1 && hi - lo + 1 >= 2048) {\n"
-           "        std::thread left(parallelMergeSort, std::ref(a), std::ref(aux), lo, mid, threads / 2);\n"
-           "        parallelMergeSort(a, aux, mid + 1, hi, threads - threads / 2);\n"
-           "        left.join();\n"
-           "    } else {\n"
-           "        parallelMergeSort(a, aux, lo, mid, 1);\n"
-           "        parallelMergeSort(a, aux, mid + 1, hi, 1);\n"
-           "    }\n"
-           "    mergeRanges(a, aux, lo, mid, hi);\n"
+    return "void pMergeSort(Vec& a, Vec& aux,\n"
+           "                size_t lo, size_t hi, int t) {\n"
+           "  if (lo >= hi) return;\n"
+           "  size_t mid = lo + (hi - lo) / 2;\n"
+           "  if (t > 1 && hi - lo + 1 >= 2048) {\n"
+           "    std::thread w(pMergeSort, ref(a), ref(aux),\n"
+           "                  lo, mid, t / 2);\n"
+           "    pMergeSort(a, aux, mid + 1, hi, t - t / 2);\n"
+           "    w.join();\n"
+           "  } else {\n"
+           "    pMergeSort(a, aux, lo, mid, 1);\n"
+           "    pMergeSort(a, aux, mid + 1, hi, 1);\n"
+           "  }\n"
+           "  for (size_t k = lo; k <= hi; ++k) aux[k] = a[k];\n"
+           "  size_t i = lo, j = mid + 1, k = lo;\n"
+           "  while (i <= mid && j <= hi)\n"
+           "    a[k++] = (aux[i]<=aux[j]) ? aux[i++] : aux[j++];\n"
+           "  while (i <= mid) a[k++] = aux[i++];\n"
+           "  while (j <= hi)  a[k++] = aux[j++];\n"
            "}";
+}
+
+std::span<const int> ParallelMergeSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {2, 5, 7, 13, 15, 16, 17};
+    return kMap;
 }
 
 void ParallelMergeSort::runVisual(std::vector<SortItem>& items,

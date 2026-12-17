@@ -25,17 +25,18 @@ void bubbleSortImpl(detail::SortContext<Visual>& ctx) {
 
         bool swapped = false;
         ctx.highlightLine(1);
+        ctx.highlightLine(2);
         for (std::size_t j = 0; j < bound; ++j) {
             if (ctx.shouldCancel()) return;
-            ctx.highlightLine(2);
+            ctx.highlightLine(3);
             if (ctx.greater(j, j + 1)) {
-                ctx.highlightLine(3);
+                ctx.highlightLine(4);
                 ctx.swap(j, j + 1);
                 swapped = true;
             }
         }
         ctx.markSorted(bound);
-        ctx.highlightLine(4);
+        ctx.highlightLine(5);
         if (!swapped) {
             if (bound > 0) {
                 ctx.markRangeSorted(0, bound - 1);
@@ -50,23 +51,29 @@ void bubbleSortImpl(detail::SortContext<Visual>& ctx) {
 
 std::string_view BubbleSort::pseudocode() const {
     return "for i = 0 .. n - 2:\n"
-           "    swapped = false\n"
-           "    for j = 0 .. n - 2 - i: if A[j] > A[j + 1]:\n"
-           "        swap(A[j], A[j + 1]); swapped = true\n"
-           "    if not swapped: break";
+           "  swapped = false\n"
+           "  for j = 0 .. n - 2 - i:\n"
+           "    if A[j] > A[j + 1]:\n"
+           "      swap(A[j], A[j + 1]); swapped = true\n"
+           "  if not swapped: break";
 }
 
 std::string_view BubbleSort::cppSnippet() const {
-    return "for (std::size_t i = 0; i + 1 < a.size(); ++i) {\n"
-           "    bool swapped = false;\n"
-           "    for (std::size_t j = 0; j + 1 < a.size() - i; ++j) {\n"
-           "        if (a[j] > a[j + 1]) {\n"
-           "            std::swap(a[j], a[j + 1]);\n"
-           "            swapped = true;\n"
-           "        }\n"
+    return "for (size_t i = 0; i + 1 < n; ++i) {\n"
+           "  bool swapped = false;\n"
+           "  for (size_t j = 0; j + 1 < n - i; ++j) {\n"
+           "    if (a[j] > a[j + 1]) {\n"
+           "      std::swap(a[j], a[j + 1]);\n"
+           "      swapped = true;\n"
            "    }\n"
-           "    if (!swapped) break;\n"
+           "  }\n"
+           "  if (!swapped) break;\n"
            "}";
+}
+
+std::span<const int> BubbleSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {0, 1, 2, 3, 4, 8};
+    return kMap;
 }
 
 void BubbleSort::runVisual(std::vector<SortItem>& items, [[maybe_unused]] const SortConfig& config,

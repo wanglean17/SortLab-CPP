@@ -82,6 +82,7 @@ void radixSortImpl(detail::SortContext<Visual>& ctx, const SortConfig& config) {
             if (isLastPass) ctx.markSorted(i);
         }
 
+        ctx.highlightLine(5);
         if (isLastPass) break;
         exp *= base;
     }
@@ -91,28 +92,35 @@ void radixSortImpl(detail::SortContext<Visual>& ctx, const SortConfig& config) {
 
 std::string_view RadixSort::pseudocode() const {
     return "maxAbs = max(|A[i]|); exp = 1\n"
-           "for each pass while exp <= maxAbs: count signed digit (A[i] / exp) % base\n"
-           "    prefix sums over buckets [-(base-1) .. +(base-1)]\n"
-           "    for i = n - 1 down to 0: place A[i] into output by digit bucket\n"
-           "    copy output back to A; exp *= base";
+           "for pass while exp <= maxAbs: count digits\n"
+           "  prefix sums over signed digit buckets\n"
+           "  for i = n - 1..0: place A[i] into out\n"
+           "  copy out[0..n-1] back to A\n"
+           "  if lastPass: break; exp *= base";
 }
 
 std::string_view RadixSort::cppSnippet() const {
-    return "const int base = 10;\n"
-           "const size_t buckets = 2 * base - 1;\n"
-           "std::vector<size_t> count(buckets);\n"
-           "std::vector<int> out(a.size());\n"
-           "for (int64_t exp = 1; ; exp *= base) {\n"
-           "    std::fill(count.begin(), count.end(), 0);\n"
-           "    for (int x : a) ++count[static_cast<size_t>((x / exp) % base + base - 1)];\n"
-           "    for (size_t b = 1; b < buckets; ++b) count[b] += count[b - 1];\n"
-           "    for (size_t i = a.size(); i > 0; --i) {\n"
-           "        auto b = static_cast<size_t>((a[i - 1] / exp) % base + base - 1);\n"
-           "        out[--count[b]] = a[i - 1];\n"
-           "    }\n"
-           "    a = out;\n"
-           "    if (maxAbs / base < static_cast<uint64_t>(exp)) break;\n"
+    return "const int B = 10, K = 2 * B - 1;\n"
+           "std::vector<size_t> cnt(K);\n"
+           "std::vector<int> out(n);\n"
+           "for (int64_t e = 1; ; e *= B) {\n"
+           "  std::fill(cnt.begin(), cnt.end(), 0);\n"
+           "  for (int x : a)\n"
+           "    ++cnt[size_t((x / e) % B + B - 1)];\n"
+           "  for (size_t b = 1; b < K; ++b)\n"
+           "    cnt[b] += cnt[b - 1];\n"
+           "  for (size_t i = n; i > 0; --i) {\n"
+           "    auto b = size_t((a[i-1]/e)%B + B - 1);\n"
+           "    out[--cnt[b]] = a[i - 1];\n"
+           "  }\n"
+           "  for (size_t i = 0; i < n; ++i) a[i] = out[i];\n"
+           "  if (maxAbs / B < uint64_t(e)) break;\n"
            "}";
+}
+
+std::span<const int> RadixSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {0, 6, 8, 11, 13, 14};
+    return kMap;
 }
 
 void RadixSort::runVisual(std::vector<SortItem>& items, const SortConfig& config,

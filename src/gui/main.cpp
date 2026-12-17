@@ -11,7 +11,7 @@
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("SortLab"));
-    QApplication::setApplicationVersion(QStringLiteral("0.4.0"));
+    QApplication::setApplicationVersion(QStringLiteral("0.4.5"));
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
 
     QCommandLineParser parser;
@@ -26,7 +26,19 @@ int main(int argc, char* argv[]) {
                                   QStringLiteral("index"), QStringLiteral("0"));
     const QCommandLineOption progress(QStringLiteral("progress"), QStringLiteral("Playback position 0..1."),
                                       QStringLiteral("fraction"), QStringLiteral("0.5"));
-    parser.addOptions({smoke, shot, theme, view, progress});
+    const QCommandLineOption algo(QStringLiteral("algo"), QStringLiteral("Algorithm id (e.g. heap, radix)."),
+                                  QStringLiteral("id"));
+    const QCommandLineOption dist(QStringLiteral("dist"), QStringLiteral("Distribution index (0..6)."),
+                                  QStringLiteral("index"), QStringLiteral("-1"));
+    const QCommandLineOption sprite(QStringLiteral("sprite"), QStringLiteral("Sprite index (0..3)."),
+                                    QStringLiteral("index"), QStringLiteral("-1"));
+    const QCommandLineOption stability(QStringLiteral("stability"),
+                                       QStringLiteral("Enable stability strip/badges."));
+    const QCommandLineOption code(QStringLiteral("code"), QStringLiteral("pseudo | cpp."),
+                                  QStringLiteral("mode"), QStringLiteral("pseudo"));
+    const QCommandLineOption midSwap(QStringLiteral("mid-swap"),
+                                     QStringLiteral("Freeze at a Swap event at t = 0.5."));
+    parser.addOptions({smoke, shot, theme, view, progress, algo, dist, sprite, stability, code, midSwap});
     parser.process(app);
 
     MainWindow window;
@@ -50,7 +62,16 @@ int main(int argc, char* argv[]) {
 
     window.show();
     if (parser.isSet(shot)) {
-        window.showPreview(parser.value(view).toInt(), parser.value(progress).toDouble());
+        PreviewOptions opts;
+        opts.rendererIndex = parser.value(view).toInt();
+        opts.progress = parser.value(progress).toDouble();
+        opts.algoId = parser.value(algo);
+        opts.distIndex = parser.value(dist).toInt();
+        opts.spriteIndex = parser.value(sprite).toInt();
+        opts.showStability = parser.isSet(stability);
+        opts.cppMode = (parser.value(code) == QStringLiteral("cpp"));
+        opts.midSwap = parser.isSet(midSwap);
+        window.showPreview(opts);
         const QString path = parser.value(shot);
         QTimer::singleShot(250, &app, [&window, path] {
             const bool saved = window.grab().save(path);

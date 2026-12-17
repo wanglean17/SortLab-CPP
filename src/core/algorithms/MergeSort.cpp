@@ -30,6 +30,7 @@ void mergeRanges(detail::SortContext<Visual>& ctx, TrackedVector<SortItem>& aux,
         ctx.highlightLine(4);
         ctx.recordAuxCompare(i, j);
         // <= preserves relative order of equal keys (stability).
+        ctx.highlightLine(5);
         if (aux[i].value <= aux[j].value) {
             ctx.write(out, aux[i++]);
         } else {
@@ -39,7 +40,7 @@ void mergeRanges(detail::SortContext<Visual>& ctx, TrackedVector<SortItem>& aux,
         ++out;
     }
 
-    ctx.highlightLine(5);
+    ctx.highlightLine(6);
     while (i <= mid) {
         if (ctx.shouldCancel()) return;
         ctx.write(out, aux[i++]);
@@ -90,25 +91,33 @@ void mergeSortImpl(detail::SortContext<Visual>& ctx) {
 
 std::string_view MergeSort::pseudocode() const {
     return "if lo >= hi: return\n"
-           "mid = lo + (hi - lo) / 2; mergeSort(lo, mid)\n"
+           "mid = (lo + hi) / 2; mergeSort(lo, mid)\n"
            "mergeSort(mid + 1, hi)\n"
            "copy A[lo..hi] into aux[lo..hi]\n"
-           "merge aux[lo..mid] and aux[mid+1..hi] into A[lo..hi] (<=)\n"
+           "while i <= mid and j <= hi: compare aux[i], aux[j]\n"
+           "  A[k++] = min(aux[i], aux[j])\n"
            "copy remaining tail into A";
 }
 
 std::string_view MergeSort::cppSnippet() const {
-    return "void mergeSort(std::vector<int>& a, std::vector<int>& aux, size_t lo, size_t hi) {\n"
-           "    if (lo >= hi) return;\n"
-           "    const size_t mid = lo + (hi - lo) / 2;\n"
-           "    mergeSort(a, aux, lo, mid);\n"
-           "    mergeSort(a, aux, mid + 1, hi);\n"
-           "    for (size_t k = lo; k <= hi; ++k) aux[k] = a[k];\n"
-           "    size_t i = lo, j = mid + 1, k = lo;\n"
-           "    while (i <= mid && j <= hi) a[k++] = (aux[i] <= aux[j]) ? aux[i++] : aux[j++];\n"
-           "    while (i <= mid) a[k++] = aux[i++];\n"
-           "    while (j <= hi)  a[k++] = aux[j++];\n"
+    return "void mergeSort(Vec& a, Vec& aux,\n"
+           "               size_t lo, size_t hi) {\n"
+           "  if (lo >= hi) return;\n"
+           "  size_t mid = lo + (hi - lo) / 2;\n"
+           "  mergeSort(a, aux, lo, mid);\n"
+           "  mergeSort(a, aux, mid + 1, hi);\n"
+           "  for (size_t k = lo; k <= hi; ++k) aux[k] = a[k];\n"
+           "  size_t i = lo, j = mid + 1, k = lo;\n"
+           "  while (i <= mid && j <= hi)\n"
+           "    a[k++] = (aux[i]<=aux[j]) ? aux[i++] : aux[j++];\n"
+           "  while (i <= mid) a[k++] = aux[i++];\n"
+           "  while (j <= hi)  a[k++] = aux[j++];\n"
            "}";
+}
+
+std::span<const int> MergeSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {2, 4, 5, 6, 8, 9, 10};
+    return kMap;
 }
 
 void MergeSort::runVisual(std::vector<SortItem>& items, [[maybe_unused]] const SortConfig& config,

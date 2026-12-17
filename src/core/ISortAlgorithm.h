@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -52,6 +53,15 @@ public:
     // Pseudocode lines separated by '\n'; HighlightLine events use 0-based line numbers.
     [[nodiscard]] virtual std::string_view pseudocode() const = 0;
     [[nodiscard]] virtual std::string_view cppSnippet() const = 0;
+    // Explicit 0-based mapping table: index = pseudocode line -> value = C++ snippet line.
+    [[nodiscard]] virtual std::span<const int> pseudocodeToCppLineMap() const noexcept { return {}; }
+    [[nodiscard]] int mapPseudocodeToCppLine(int pseudoLine) const noexcept {
+        const auto map = pseudocodeToCppLineMap();
+        if (pseudoLine < 0 || static_cast<std::size_t>(pseudoLine) >= map.size()) {
+            return -1;
+        }
+        return map[static_cast<std::size_t>(pseudoLine)];
+    }
 
     // Visual mode: sorts `items` in place and records every step into `log`
     // (the caller has already called log.begin(items)).

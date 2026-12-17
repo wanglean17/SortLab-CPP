@@ -25,14 +25,16 @@ void gnomeSortImpl(detail::SortContext<Visual>& ctx) {
         if (pos == 0) {
             ctx.highlightLine(1);
             pos = 1;
-        } else if (!ctx.greater(pos - 1, pos)) {
-            // A[pos - 1] <= A[pos]: equal elements do not swap -> stable.
-            ctx.highlightLine(2);
-            ++pos;
         } else {
-            ctx.highlightLine(3);
-            ctx.swap(pos - 1, pos);
-            --pos;
+            ctx.highlightLine(2);
+            if (!ctx.greater(pos - 1, pos)) {
+                // A[pos - 1] <= A[pos]: equal elements do not swap -> stable.
+                ++pos;
+            } else {
+                ctx.highlightLine(3);
+                ctx.swap(pos - 1, pos);
+                --pos;
+            }
         }
     }
     ctx.markRangeSorted(0, n - 1);
@@ -42,21 +44,26 @@ void gnomeSortImpl(detail::SortContext<Visual>& ctx) {
 
 std::string_view GnomeSort::pseudocode() const {
     return "pos = 1; while pos < n:\n"
-           "    if pos == 0: pos = 1\n"
-           "    else if A[pos - 1] <= A[pos]: pos = pos + 1\n"
-           "    else: swap(A[pos - 1], A[pos]); pos = pos - 1";
+           "  if pos == 0: pos = 1\n"
+           "  else if A[pos - 1] <= A[pos]: pos++\n"
+           "  else: swap(A[pos - 1], A[pos]); pos--";
 }
 
 std::string_view GnomeSort::cppSnippet() const {
-    return "std::size_t pos = 1;\n"
-           "while (pos < a.size()) {\n"
-           "    if (pos == 0 || a[pos - 1] <= a[pos]) {\n"
-           "        ++pos;\n"
-           "    } else {\n"
-           "        std::swap(a[pos - 1], a[pos]);\n"
-           "        --pos;\n"
-           "    }\n"
+    return "size_t pos = 1;\n"
+           "while (pos < n) {\n"
+           "  if (pos == 0) { pos = 1; }\n"
+           "  else if (a[pos - 1] <= a[pos]) { ++pos; }\n"
+           "  else {\n"
+           "    std::swap(a[pos - 1], a[pos]);\n"
+           "    --pos;\n"
+           "  }\n"
            "}";
+}
+
+std::span<const int> GnomeSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {1, 2, 3, 5};
+    return kMap;
 }
 
 void GnomeSort::runVisual(std::vector<SortItem>& items, [[maybe_unused]] const SortConfig& config,

@@ -84,9 +84,9 @@ void shellSortImpl(detail::SortContext<Visual>& ctx, GapSequence gapSeq) {
             const SortItem key = ctx.read(i);
             std::size_t j = i;
 
-            ctx.highlightLine(2);
             while (j >= gap) {
                 if (ctx.shouldCancel()) return;
+                ctx.highlightLine(2);
                 SortItem prev{};
                 if (ctx.readAndCompareGreaterThanKey(j - gap, j, key.value, prev)) {
                     ctx.highlightLine(3);
@@ -110,7 +110,7 @@ void shellSortImpl(detail::SortContext<Visual>& ctx, GapSequence gapSeq) {
 }  // namespace
 
 std::string_view ShellSort::pseudocode() const {
-    return "for gap in gapSequence(n) (descending to 1):\n"
+    return "for gap in gapSequence(n) (to 1):\n"
            "  for i = gap .. n - 1: key = A[i]; j = i\n"
            "    while j >= gap and A[j - gap] > key:\n"
            "      A[j] = A[j - gap]; j -= gap\n"
@@ -118,17 +118,21 @@ std::string_view ShellSort::pseudocode() const {
 }
 
 std::string_view ShellSort::cppSnippet() const {
-    return "for (size_t gap : ciuraGapsDescending(n)) {\n"
-           "    for (size_t i = gap; i < n; ++i) {\n"
-           "        int key = a[i];\n"
-           "        size_t j = i;\n"
-           "        while (j >= gap && a[j - gap] > key) {\n"
-           "            a[j] = a[j - gap];\n"
-           "            j -= gap;\n"
-           "        }\n"
-           "        a[j] = key;\n"
+    return "for (size_t gap : ciuraGaps(n)) {\n"
+           "  for (size_t i = gap; i < n; ++i) {\n"
+           "    int key = a[i]; size_t j = i;\n"
+           "    while (j >= gap && a[j - gap] > key) {\n"
+           "      a[j] = a[j - gap];\n"
+           "      j -= gap;\n"
            "    }\n"
+           "    a[j] = key;\n"
+           "  }\n"
            "}";
+}
+
+std::span<const int> ShellSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {0, 2, 3, 4, 7};
+    return kMap;
 }
 
 void ShellSort::runVisual(std::vector<SortItem>& items, const SortConfig& config,

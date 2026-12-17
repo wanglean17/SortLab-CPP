@@ -104,6 +104,7 @@ QPushButton:hover, QToolButton:hover { border-color: @accent@; }
 QPushButton:pressed, QToolButton:pressed { background: @window@; }
 QPushButton:checked, QToolButton:checked { background: @accentSoft@; border-color: @accent@; color: @text@; }
 QPushButton:disabled, QToolButton:disabled { color: @muted@; background: @window@; border-color: @border@; }
+QToolButton#iconBtn { padding: 2px; min-height: 22px; }
 QPushButton[accent="true"] { background: @accent@; color: @accentText@; border-color: @accent@; font-weight: 600; }
 QPushButton[accent="true"]:hover { background: @accentHover@; }
 QPushButton[accent="true"]:disabled { background: @border@; color: @muted@; }
@@ -139,10 +140,11 @@ QTableView, QTreeView, QListView { background: @base@; color: @text@; border: 1p
                                    selection-background-color: @accent@; selection-color: @accentText@; }
 QTableCornerButton::section { background: @surface@; border: 0; border-bottom: 1px solid @border@; }
 
-QSlider::groove:horizontal { height: 6px; background: @border@; border-radius: 3px; }
+QSlider:horizontal { min-height: 26px; }
+QSlider::groove:horizontal { height: 6px; background: @border@; border-radius: 3px; margin: 0 2px; }
 QSlider::sub-page:horizontal { background: @accent@; border-radius: 3px; }
 QSlider::handle:horizontal { background: @surface@; border: 2px solid @accent@; width: 14px; height: 14px;
-                             margin: -6px 0; border-radius: 9px; }
+                             margin: -6px -2px; border-radius: 9px; }
 QSlider::handle:horizontal:hover { background: @accent@; }
 QSlider::handle:horizontal:disabled { border-color: @border@; }
 
@@ -168,9 +170,10 @@ QFrame#playerBar { background: @surface@; border: 1px solid @border@; border-rad
 QFrame#xrayPanel { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
 QLabel#metricValue { font-size: 18px; font-weight: 700; }
 QLabel#metricTitle { color: @muted@; font-size: 11px; }
+QLabel#metricSub { color: @muted@; font-size: 10px; }
 QLabel#hint { color: @muted@; }
 QLabel#stubTitle { font-size: 20px; font-weight: 700; }
-QPlainTextEdit#codeView { font-family: "Cascadia Mono", Consolas, "Courier New", monospace; font-size: 12px; }
+QPlainTextEdit#codeView { font-family: "Cascadia Mono", Consolas, "Courier New", monospace; font-size: 11px; }
 )");
 
     const QMap<QString, QString> tokens{

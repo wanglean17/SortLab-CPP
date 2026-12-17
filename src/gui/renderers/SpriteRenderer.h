@@ -6,8 +6,8 @@
 
 #include "renderers/ISortRenderer.h"
 
-// SVG sprites scaled by value, signed label on top, colored pedestal below,
-// "water line" for negative values and a smooth parabolic flight on Swap.
+// SVG sprites standing on translucent value-scaled vertical pedestals, with zero-line indicator
+// for negative numbers, stability badges below pedestals, parabolic Swap flight, and Write bounce.
 class SpriteRenderer final : public ISortRenderer {
 public:
     enum Sprite { Cone = 0, Penguin, Matryoshka, Book, SpriteCount };

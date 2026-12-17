@@ -108,6 +108,7 @@ std::size_t partitionHoareMedian3(detail::SortContext<Visual>& ctx, std::size_t 
     std::size_t i = lo;
     std::size_t j = hi;
     while (true) {
+        ctx.highlightLine(4);
         while (true) {
             if (ctx.shouldCancel()) return j;
             ctx.recordAuxCompare(i, pivotVis);
@@ -129,6 +130,7 @@ std::size_t partitionHoareMedian3(detail::SortContext<Visual>& ctx, std::size_t 
         if (i >= j) {
             return j;
         }
+        ctx.highlightLine(5);
         ctx.swap(i, j);
         if (pivotVis == i) {
             pivotVis = j;
@@ -167,7 +169,7 @@ void introSortLoop(detail::SortContext<Visual>& ctx, std::size_t lo, std::size_t
         // Recurse on the smaller half, iterate on the larger half to bound stack depth.
         const std::size_t leftLen = p - lo + 1;
         const std::size_t rightLen = hi - p;
-        ctx.highlightLine(5);
+        ctx.highlightLine(6);
         if (leftLen < rightLen) {
             introSortLoop(ctx, lo, p, depthLimit);
             lo = p + 1;
@@ -197,25 +199,38 @@ void introSortImpl(detail::SortContext<Visual>& ctx) {
 }  // namespace
 
 std::string_view IntroSort::pseudocode() const {
-    return "if hi - lo + 1 <= 16: insertionSort(lo, hi); return\n"
-           "insertionSort(lo, hi) on small partition\n"
-           "if depthLimit == 0: heapSort(lo, hi); return\n"
-           "pivot = medianOfThree(lo, mid, hi)\n"
-           "p = hoarePartition(lo, hi, pivot)\n"
-           "recurse on smaller side with depthLimit - 1, loop on larger";
+    return "while hi > lo:\n"
+           "  if hi - lo + 1 <= 16: insertionSort(lo, hi)\n"
+           "  if depthLimit == 0: heapSort(lo, hi)\n"
+           "  pivot = medianOfThree(lo, mid, hi)\n"
+           "  hoarePartition: scan i right, j left\n"
+           "    if i < j: swap(A[i], A[j])\n"
+           "  recurse smaller half (depth-1), loop larger";
 }
 
 std::string_view IntroSort::cppSnippet() const {
-    return "void introSort(std::vector<int>& a, size_t lo, size_t hi, size_t depth) {\n"
-           "    while (hi > lo) {\n"
-           "        if (hi - lo + 1 <= 16) { insertionSort(a, lo, hi); return; }\n"
-           "        if (depth == 0) { heapSort(a, lo, hi); return; }\n"
-           "        size_t p = partitionHoareMedian3(a, lo, hi);\n"
-           "        --depth;\n"
-           "        if (p - lo < hi - p) { introSort(a, lo, p, depth); lo = p + 1; }\n"
-           "        else                 { introSort(a, p + 1, hi, depth); hi = p; }\n"
+    return "void introSort(Vec& a, size_t lo, size_t hi, int d) {\n"
+           "  while (hi > lo) {\n"
+           "    if (hi - lo + 1 <= 16)\n"
+           "      { insertionSort(a, lo, hi); return; }\n"
+           "    if (d == 0) { heapSort(a, lo, hi); return; }\n"
+           "    int piv = medianOfThree(a, lo, hi);\n"
+           "    size_t i = lo, j = hi;\n"
+           "    while (true) {\n"
+           "      while (a[i] < piv) ++i;\n"
+           "      while (a[j] > piv) --j;\n"
+           "      if (i >= j) break;\n"
+           "      std::swap(a[i++], a[j--]);\n"
            "    }\n"
+           "    if (j - lo < hi - j) introSort(a, lo, j, d - 1);\n"
+           "    else introSort(a, j + 1, hi, d - 1);\n"
+           "  }\n"
            "}";
+}
+
+std::span<const int> IntroSort::pseudocodeToCppLineMap() const noexcept {
+    static constexpr int kMap[] = {1, 3, 4, 5, 8, 11, 13};
+    return kMap;
 }
 
 void IntroSort::runVisual(std::vector<SortItem>& items, [[maybe_unused]] const SortConfig& config,

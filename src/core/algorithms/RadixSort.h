@@ -17,6 +17,7 @@ public:
     [[nodiscard]] bool isStableByTheory() const override { return true; }
     [[nodiscard]] std::string_view pseudocode() const override;
     [[nodiscard]] std::string_view cppSnippet() const override;
+    [[nodiscard]] std::span<const int> pseudocodeToCppLineMap() const noexcept override;
 
     void runVisual(std::vector<SortItem>& items, const SortConfig& config,
                    EventLog& log, SortMetrics& metrics) override;

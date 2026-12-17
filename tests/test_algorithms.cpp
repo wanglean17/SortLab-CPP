@@ -398,6 +398,77 @@ TEST_P(AllAlgorithmsTest, MetricsAndPeakExtraBytes) {
     }
 }
 
+TEST(XrayLineMapping, EveryInvestigatedAlgorithmHasValidExplicitCppLineMap) {
+    auto splitLines = [](std::string_view code) {
+        std::vector<std::string_view> lines;
+        std::size_t start = 0;
+        while (start <= code.size()) {
+            const std::size_t nl = code.find('\n', start);
+            if (nl == std::string_view::npos) {
+                lines.push_back(code.substr(start));
+                break;
+            }
+            lines.push_back(code.substr(start, nl - start));
+            start = nl + 1;
+        }
+        return lines;
+    };
+    auto trim = [](std::string_view s) {
+        while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\r')) {
+            s.remove_prefix(1);
+        }
+        while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) {
+            s.remove_suffix(1);
+        }
+        return s;
+    };
+
+    GeneratorConfig gen;
+    gen.size = 45;
+    gen.minValue = -40;
+    gen.maxValue = 60;
+    gen.distribution = ArrayDistribution::Random;
+    gen.seed = 2026;
+    const auto input = ArrayGenerator::generate(gen);
+
+    for (ISortAlgorithm* algo : AlgorithmRegistry::investigated()) {
+        const auto pseudoLines = splitLines(algo->pseudocode());
+        const auto cppLines = splitLines(algo->cppSnippet());
+        const auto map = algo->pseudocodeToCppLineMap();
+
+        ASSERT_EQ(map.size(), pseudoLines.size()) << algo->id();
+        for (std::size_t p = 0; p < map.size(); ++p) {
+            const int cppIdx = map[p];
+            ASSERT_GE(cppIdx, 0) << algo->id() << " pseudo line " << p;
+            ASSERT_LT(cppIdx, static_cast<int>(cppLines.size()))
+                << algo->id() << " pseudo line " << p;
+            const std::string_view trimmed = trim(cppLines[static_cast<std::size_t>(cppIdx)]);
+            EXPECT_FALSE(trimmed.empty()) << algo->id() << " maps to empty C++ line " << cppIdx;
+            EXPECT_NE(trimmed, "}") << algo->id() << " maps pseudo " << p << " to closing brace";
+            EXPECT_NE(trimmed, "};") << algo->id() << " maps pseudo " << p << " to closing brace";
+            EXPECT_EQ(algo->mapPseudocodeToCppLine(static_cast<int>(p)), cppIdx);
+        }
+        EXPECT_EQ(algo->mapPseudocodeToCppLine(-1), -1);
+        EXPECT_EQ(algo->mapPseudocodeToCppLine(static_cast<int>(pseudoLines.size())), -1);
+
+        // Verify emitted HighlightLine events cover multiple distinct meaningful C++ lines.
+        std::vector<SortItem> work = input;
+        EventLog log;
+        log.begin(work);
+        SortMetrics metrics;
+        algo->runVisual(work, {}, log, metrics);
+        std::set<int> distinctCppLines;
+        for (const SortEvent& ev : log.events()) {
+            if (ev.type == SortEventType::HighlightLine && ev.a >= 0) {
+                const int cppIdx = algo->mapPseudocodeToCppLine(ev.a);
+                EXPECT_GE(cppIdx, 0) << algo->id() << " emitted unmapped line " << ev.a;
+                if (cppIdx >= 0) distinctCppLines.insert(cppIdx);
+            }
+        }
+        EXPECT_GE(distinctCppLines.size(), 3u) << algo->id();
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(Algorithms, AllAlgorithmsTest,
                          ::testing::ValuesIn(kAllAlgorithmIds), algoParamName);
 
