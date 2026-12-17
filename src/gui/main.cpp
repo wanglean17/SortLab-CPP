@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QIcon>
 #include <QPixmap>
 #include <QStyleFactory>
 #include <QTimer>
@@ -11,18 +12,20 @@
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("SortLab"));
-    QApplication::setApplicationVersion(QStringLiteral("0.6.0"));
+    QApplication::setApplicationVersion(QStringLiteral("1.0.0"));
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/app-icon.svg")));
 
     QCommandLineParser parser;
     const QCommandLineOption smoke(QStringLiteral("smoke-test"),
-                                   QStringLiteral("Self-check of the visualizer pipeline, then exit."));
+                                   QStringLiteral("Self-check of all tabs and pipelines, then exit."));
     const QCommandLineOption shot(QStringLiteral("screenshot"),
                                   QStringLiteral("Save a window snapshot to <file> and exit."),
                                   QStringLiteral("file"));
     const QCommandLineOption theme(QStringLiteral("theme"), QStringLiteral("light | dark."),
                                    QStringLiteral("mode"));
-    const QCommandLineOption tab(QStringLiteral("tab"), QStringLiteral("vis | race | bench."),
+    const QCommandLineOption tab(QStringLiteral("tab"),
+                                 QStringLiteral("vis | race | bench | learn."),
                                  QStringLiteral("name"), QStringLiteral("vis"));
     const QCommandLineOption view(QStringLiteral("view"),
                                   QStringLiteral("0 bars | 1 sprites | 2 scatter | 3 image."),
@@ -34,7 +37,7 @@ int main(int argc, char* argv[]) {
                                         QStringLiteral("2x2"));
     const QCommandLineOption progress(QStringLiteral("progress"), QStringLiteral("Playback position 0..1."),
                                       QStringLiteral("fraction"), QStringLiteral("0.5"));
-    const QCommandLineOption algo(QStringLiteral("algo"), QStringLiteral("Algorithm id (e.g. heap, radix)."),
+    const QCommandLineOption algo(QStringLiteral("algo"), QStringLiteral("Algorithm id (e.g. heap, tim)."),
                                   QStringLiteral("id"));
     const QCommandLineOption dist(QStringLiteral("dist"), QStringLiteral("Distribution index (0..6)."),
                                   QStringLiteral("index"), QStringLiteral("-1"));
@@ -50,12 +53,28 @@ int main(int argc, char* argv[]) {
         QStringLiteral("bench-subtab"),
         QStringLiteral("time | ops | speedup | memory | table."), QStringLiteral("name"),
         QStringLiteral("time"));
+    const QCommandLineOption benchPreset(
+        QStringLiteral("bench-preset"),
+        QStringLiteral("default | inplace | all."), QStringLiteral("name"));
+    const QCommandLineOption benchSizes(
+        QStringLiteral("bench-sizes"),
+        QStringLiteral("Comma-separated sizes for bench preview."), QStringLiteral("list"));
+    const QCommandLineOption benchSort(
+        QStringLiteral("bench-sort"),
+        QStringLiteral("Sort summary table by column index."), QStringLiteral("col"),
+        QStringLiteral("-1"));
     const QCommandLineOption linearScale(QStringLiteral("linear-scale"),
                                          QStringLiteral("Use Linear scale instead of Log-Log."));
     const QCommandLineOption noRefSlopes(QStringLiteral("no-ref-slopes"),
                                          QStringLiteral("Hide O(n)/O(n log n)/O(n^2) reference lines."));
+    const QCommandLineOption learnSubTab(
+        QStringLiteral("learn-subtab"),
+        QStringLiteral("guide | matrix | quiz."), QStringLiteral("name"),
+        QStringLiteral("guide"));
+
     parser.addOptions({smoke, shot, theme, tab, view, sizeOpt, raceLayout, progress, algo, dist,
-                       sprite, stability, code, midSwap, benchSubTab, linearScale, noRefSlopes});
+                       sprite, stability, code, midSwap, benchSubTab, benchPreset, benchSizes,
+                       benchSort, linearScale, noRefSlopes, learnSubTab});
     parser.process(app);
 
     MainWindow window;
@@ -85,9 +104,12 @@ int main(int argc, char* argv[]) {
             opts.tabIndex = 1;
         } else if (tabName == QStringLiteral("bench")) {
             opts.tabIndex = 2;
+        } else if (tabName == QStringLiteral("learn")) {
+            opts.tabIndex = 3;
         } else {
             opts.tabIndex = 0;
         }
+
         const QString bs = parser.value(benchSubTab);
         if (bs == QStringLiteral("ops")) {
             opts.benchSubTab = 1;
@@ -100,8 +122,21 @@ int main(int argc, char* argv[]) {
         } else {
             opts.benchSubTab = 0;
         }
+
+        const QString ls = parser.value(learnSubTab);
+        if (ls == QStringLiteral("matrix")) {
+            opts.learnSubTab = 1;
+        } else if (ls == QStringLiteral("quiz")) {
+            opts.learnSubTab = 2;
+        } else {
+            opts.learnSubTab = 0;
+        }
+
         opts.benchLogScale = !parser.isSet(linearScale);
         opts.benchRefSlopes = !parser.isSet(noRefSlopes);
+        opts.benchPreset = parser.value(benchPreset);
+        opts.benchSizes = parser.value(benchSizes);
+        opts.benchSortCol = parser.value(benchSort).toInt();
         opts.rendererIndex = parser.value(view).toInt();
         opts.size = parser.value(sizeOpt).toInt();
         opts.progress = parser.value(progress).toDouble();

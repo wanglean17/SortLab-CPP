@@ -1,5 +1,6 @@
 # Build trees
 build/
+build-release/
 out/
 cmake-build-*/
 SortLab_Release/

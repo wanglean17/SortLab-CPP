@@ -135,7 +135,7 @@ QCheckBox:disabled { color: @muted@; }
 
 QHeaderView { background: @surface@; border: 0; }
 QHeaderView::section { background: @surface@; color: @text@; border: 0; border-bottom: 1px solid @border@;
-                       border-right: 1px solid @border@; padding: 6px 8px; font-weight: 600; }
+                       border-right: 1px solid @border@; padding: 6px 20px 6px 8px; font-weight: 600; }
 QHeaderView::section:hover { background: @accentSoft@; }
 QHeaderView::section:last { border-right: 0; }
 QTableWidget, QTableView, QTreeView, QListView {
@@ -182,6 +182,23 @@ QFrame#benchToolbar { background: @surface@; border: 1px solid @border@; border-
 QFrame#benchChartBar { background: @surface@; border: 1px solid @border@; border-radius: 6px; }
 QFrame#debugNotice { background: @bannerBg@; border: 1px solid @compare@; border-radius: 6px; }
 QFrame#algoScrollBox { background: @base@; border: 1px solid @border@; border-radius: 6px; }
+QFrame#learnCard, QFrame#aboutCard { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
+QListWidget#algoNavList { background: @surface@; color: @text@; border: 1px solid @border@; border-radius: 8px; padding: 4px; outline: 0; }
+QListWidget#algoNavList::item { padding: 6px 10px; border-radius: 5px; margin: 1px 0; }
+QListWidget#algoNavList::item:hover:!selected { background: @tableAlt@; }
+QListWidget#algoNavList::item:selected { background: @accentSoft@; color: @text@; font-weight: 600; }
+QPushButton#quizOptionBtn { text-align: left; padding: 8px 14px; border-radius: 7px; background: @base@; border: 1px solid @border@; font-size: 13px; }
+QPushButton#quizOptionBtn:hover:enabled { border-color: @accent@; background: @surface@; }
+QPushButton#quizOptionBtn[state="selected"] { background: @accentSoft@; border: 1px solid @accent@; font-weight: 600; }
+QPushButton#quizOptionBtn[state="correct"] { background: @okBg@; border: 1px solid @sorted@; font-weight: 600; }
+QPushButton#quizOptionBtn[state="wrong"] { background: @errBg@; border: 1px solid @swap@; }
+QFrame#quizExplain { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
+QFrame#quizExplain[kind="correct"] { background: @okBg@; border: 1px solid @sorted@; border-radius: 8px; }
+QFrame#quizExplain[kind="wrong"] { background: @errBg@; border: 1px solid @swap@; border-radius: 8px; }
+QPushButton#quizDotBtn { padding: 2px 0px; min-width: 28px; max-width: 34px; min-height: 22px; font-size: 11px; font-weight: 600; }
+QPushButton#quizDotBtn[state="current"] { border: 1px solid @accent@; background: @accentSoft@; }
+QPushButton#quizDotBtn[state="correct"] { border-color: @sorted@; background: @okBg@; color: @text@; }
+QPushButton#quizDotBtn[state="wrong"] { border-color: @swap@; background: @errBg@; color: @text@; }
 QProgressBar { background: @base@; border: 1px solid @border@; border-radius: 4px; text-align: center;
                min-height: 8px; max-height: 8px; }
 QProgressBar::chunk { background: @accent@; border-radius: 3px; }
@@ -214,6 +231,8 @@ QPlainTextEdit#codeView { font-family: "Cascadia Mono", Consolas, "Courier New",
         {QStringLiteral("swap"), p.swap.name()},
         {QStringLiteral("sorted"), p.sorted.name()},
         {QStringLiteral("bannerBg"), rgba(p.compare, 36)},
+        {QStringLiteral("okBg"), rgba(p.sorted, p.mode == ThemeMode::Dark ? 44 : 34)},
+        {QStringLiteral("errBg"), rgba(p.swap, p.mode == ThemeMode::Dark ? 44 : 32)},
         {QStringLiteral("tableAlt"),
          (p.mode == ThemeMode::Dark ? QColor("#162033") : QColor("#F1F5F9")).name()},
     };

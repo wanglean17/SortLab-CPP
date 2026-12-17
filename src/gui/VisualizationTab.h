@@ -35,7 +35,7 @@ class ISortAlgorithm;
 }
 
 struct PreviewOptions {
-    int tabIndex = 0;         // 0 = Visualization, 1 = Race, 2 = Benchmark
+    int tabIndex = 0;         // 0 = Visualization, 1 = Race, 2 = Benchmark, 3 = Learn
     int rendererIndex = 0;
     int spriteIndex = -1;     // -1 = keep default
     int distIndex = -1;       // -1 = keep default
@@ -49,6 +49,10 @@ struct PreviewOptions {
     int benchSubTab = 0;      // 0 = time, 1 = ops, 2 = speedup, 3 = memory, 4 = tables
     bool benchLogScale = true;
     bool benchRefSlopes = true;
+    QString benchPreset;
+    QString benchSizes;
+    int benchSortCol = -1;
+    int learnSubTab = 0;      // 0 = guide, 1 = matrix, 2 = quiz
 };
 
 // "Визуализация" tab: parameters | canvas + Time Machine player + counters | X-ray panel.
@@ -68,6 +72,10 @@ public:
     // Reproducible snapshot state for `SortLab.exe --screenshot`.
     void showPreview(const PreviewOptions& opts);
     void silenceAudio();
+
+    // Selects an investigated algorithm by its stable ASCII id (e.g. "tim", "quick").
+    bool selectAlgorithmById(const QString& algoId);
+    [[nodiscard]] QString currentAlgorithmId() const;
 
 private slots:
     void onGenerate();

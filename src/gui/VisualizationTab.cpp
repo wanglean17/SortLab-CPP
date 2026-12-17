@@ -521,6 +521,24 @@ void VisualizationTab::setThemePalette(const ThemePalette& palette) {
     canvas_->update();
 }
 
+bool VisualizationTab::selectAlgorithmById(const QString& algoId) {
+    if (algoId.isEmpty()) return false;
+    setPlaying(false);
+    const auto algos = AlgorithmRegistry::investigated();
+    for (std::size_t i = 0; i < algos.size(); ++i) {
+        if (qs(algos[i]->id()) == algoId) {
+            algoCombo_->setCurrentIndex(static_cast<int>(i));
+            return true;
+        }
+    }
+    return false;
+}
+
+QString VisualizationTab::currentAlgorithmId() const {
+    const ISortAlgorithm* algo = currentAlgorithm();
+    return algo != nullptr ? qs(algo->id()) : QString();
+}
+
 void VisualizationTab::updateLegend() {
     struct Row {
         QColor color;

@@ -4,11 +4,14 @@
         <file>sprites/penguin.svg</file>
         <file>sprites/matryoshka.svg</file>
         <file>sprites/book.svg</file>
+        <file>icons/app-icon.svg</file>
         <file>icons/check.svg</file>
         <file>icons/chevron-up.svg</file>
         <file>icons/chevron-down.svg</file>
         <file>icons/dice.svg</file>
         <file>icons/volume-on.svg</file>
         <file>icons/volume-off.svg</file>
+        <file>data/algorithms_guide.json</file>
+        <file>data/quiz_questions.json</file>
     </qresource>
 </RCC>

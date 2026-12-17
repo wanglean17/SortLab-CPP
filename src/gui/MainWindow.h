@@ -6,7 +6,11 @@
 #include "VisualizationTab.h"
 
 class BenchmarkTab;
+class LearnTab;
+class QCloseEvent;
 class QComboBox;
+class QDialog;
+class QPushButton;
 class QTabWidget;
 class RaceWidget;
 
@@ -19,17 +23,27 @@ public:
     void applyTheme(ThemeMode mode);
     [[nodiscard]] ThemeMode themeMode() const noexcept { return mode_; }
 
-    // `SortLab.exe --smoke-test`: full headless check of the visualizer pipeline.
+    // `SortLab.exe --smoke-test`: full headless check of all 4 tabs and dialogs.
     [[nodiscard]] bool runSelfCheck(QString* error);
 
-    // `SortLab.exe --screenshot`: puts the visualizer into a reproducible state for a snapshot.
+    // `SortLab.exe --screenshot`: puts the window into a reproducible state for a snapshot.
     void showPreview(const PreviewOptions& opts);
 
+public slots:
+    void showAboutDialog();
+
+protected:
+    void closeEvent(QCloseEvent* event) override;
+
 private:
+    [[nodiscard]] QDialog* createAboutDialog();
+
     QTabWidget* tabs_ = nullptr;
     QComboBox* themeCombo_ = nullptr;
+    QPushButton* aboutBtn_ = nullptr;
     VisualizationTab* visualization_ = nullptr;
     RaceWidget* race_ = nullptr;
     BenchmarkTab* benchmark_ = nullptr;
+    LearnTab* learn_ = nullptr;
     ThemeMode mode_ = ThemeMode::Dark;
 };

@@ -141,6 +141,29 @@ QPushButton* makeChipButton(const QString& text, QWidget* parent) {
     return btn;
 }
 
+void configureBalancedTableColumns(QTableWidget* table, const std::vector<int>& minWidths) {
+    auto* hh = table->horizontalHeader();
+    hh->setHighlightSections(false);
+    hh->setStretchLastSection(false);
+    hh->setMinimumSectionSize(54);
+    hh->setSectionResizeMode(QHeaderView::Interactive);
+    hh->setSectionResizeMode(0, QHeaderView::Stretch);
+
+    QFont headerFont = table->font();
+    headerFont.setBold(true);
+    const QFontMetrics fm(headerFont);
+
+    for (int col = 1; col < table->columnCount(); ++col) {
+        const auto* item = table->horizontalHeaderItem(col);
+        const QString title = (item != nullptr) ? item->text() : QString();
+        const int minPreset =
+            (static_cast<std::size_t>(col) < minWidths.size()) ? minWidths[static_cast<std::size_t>(col)] : 80;
+        // 8px left padding + 20px right padding + sort indicator clearance
+        const int headerNeed = fm.horizontalAdvance(title) + 32;
+        table->setColumnWidth(col, std::max(minPreset, headerNeed));
+    }
+}
+
 }  // namespace
 
 BenchmarkTab::BenchmarkTab(QWidget* parent) : QWidget(parent) {
@@ -192,10 +215,10 @@ QWidget* BenchmarkTab::buildConfigPanel() {
     auto* scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setFixedWidth(336);
+    scroll->setFixedWidth(324);
 
     auto* container = new QWidget(scroll);
-    container->setMaximumWidth(320);
+    container->setMaximumWidth(308);
     auto* lay = new QVBoxLayout(container);
     lay->setContentsMargins(0, 0, 6, 0);
     lay->setSpacing(7);
@@ -258,13 +281,21 @@ QWidget* BenchmarkTab::buildConfigPanel() {
             checkLay->addSpacing(3);
             checkLay->addWidget(sep);
         }
-        QString label = QString::fromUtf8(algo->name().data(), static_cast<int>(algo->name().size()));
+        const QString fullName =
+            QString::fromUtf8(algo->name().data(), static_cast<int>(algo->name().size()));
+        QString label = fullName;
+        if (algo->id() == "parallel_merge") {
+            label = QStringLiteral("Параллельная слиянием (PMerge)");
+        } else if (algo->id() == "cocktail") {
+            label = QStringLiteral("Шейкерная (Cocktail Sort)");
+        }
         if (algo->isBaseline() && !label.contains(QStringLiteral("Эталон"))) {
             label += QStringLiteral("  [Эталон]");
         }
         auto* cb = new QCheckBox(label, algoListWidget);
-        cb->setToolTip(QStringLiteral("ID: %1 | Среднее: %2 | Память: %3")
-                           .arg(QString::fromUtf8(algo->id().data(), static_cast<int>(algo->id().size())),
+        cb->setToolTip(QStringLiteral("%1\nID: %2 | Среднее: %3 | Память: %4")
+                           .arg(fullName,
+                                QString::fromUtf8(algo->id().data(), static_cast<int>(algo->id().size())),
                                 QString::fromUtf8(algo->theoreticalComplexity().average.data(),
                                                   static_cast<int>(algo->theoreticalComplexity().average.size())),
                                 QString::fromUtf8(algo->theoreticalComplexity().memory.data(),
@@ -695,17 +726,7 @@ QWidget* BenchmarkTab::buildResultsPanel() {
         summaryTable_->setSortingEnabled(true);
         summaryTable_->verticalHeader()->setVisible(false);
         summaryTable_->verticalHeader()->setDefaultSectionSize(26);
-        summaryTable_->horizontalHeader()->setHighlightSections(false);
-        summaryTable_->horizontalHeader()->setStretchLastSection(true);
-        summaryTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-        summaryTable_->setColumnWidth(0, 188);
-        summaryTable_->setColumnWidth(1, 60);
-        summaryTable_->setColumnWidth(2, 82);
-        summaryTable_->setColumnWidth(3, 86);
-        summaryTable_->setColumnWidth(4, 76);
-        summaryTable_->setColumnWidth(5, 88);
-        summaryTable_->setColumnWidth(6, 82);
-        summaryTable_->setColumnWidth(7, 72);
+        configureBalancedTableColumns(summaryTable_, {0, 58, 92, 96, 80, 96, 98, 84, 74});
         topWrapLay->addWidget(summaryTable_, 1);
 
         auto* botWrap = new QWidget(splitter);
@@ -734,16 +755,7 @@ QWidget* BenchmarkTab::buildResultsPanel() {
         complexityTable_->setSortingEnabled(true);
         complexityTable_->verticalHeader()->setVisible(false);
         complexityTable_->verticalHeader()->setDefaultSectionSize(26);
-        complexityTable_->horizontalHeader()->setHighlightSections(false);
-        complexityTable_->horizontalHeader()->setStretchLastSection(true);
-        complexityTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-        complexityTable_->setColumnWidth(0, 210);
-        complexityTable_->setColumnWidth(1, 110);
-        complexityTable_->setColumnWidth(2, 88);
-        complexityTable_->setColumnWidth(3, 84);
-        complexityTable_->setColumnWidth(4, 96);
-        complexityTable_->setColumnWidth(5, 84);
-        complexityTable_->setColumnWidth(6, 110);
+        configureBalancedTableColumns(complexityTable_, {0, 114, 92, 80, 104, 82, 112, 90});
         botWrapLay->addWidget(complexityTable_, 1);
 
         splitter->addWidget(topWrap);
@@ -1574,13 +1586,27 @@ bool BenchmarkTab::selfCheck(QString* error) {
 }
 
 void BenchmarkTab::showPreview(const BenchmarkPreviewOptions& opts) {
-    applyAlgorithmPreset({"bubble", "insertion", "merge", "quick", "tim", "std_sort"});
-    sizesEdit_->setText(QStringLiteral("200, 400, 800, 1600"));
+    std::vector<std::string> algos = {"bubble", "insertion", "merge", "quick", "tim", "std_sort"};
+    if (opts.preset == QStringLiteral("inplace")) {
+        algos = {"quick", "intro", "std_sort"};
+    } else if (opts.preset == QStringLiteral("all")) {
+        algos.clear();
+        for (const auto& e : algoChecks_) algos.push_back(e.id);
+    }
+    applyAlgorithmPreset(algos);
+
+    const QString szText =
+        opts.sizesText.isEmpty() ? QStringLiteral("500, 1000, 2000, 4000") : opts.sizesText;
+    sizesEdit_->setText(szText);
+    std::vector<std::size_t> sizes;
+    if (!parseSizes(sizes, nullptr)) {
+        sizes = {500, 1000, 2000, 4000};
+    }
     speedupCheck_->setChecked(true);
 
     sortlab::BenchmarkConfig cfg{};
-    cfg.algorithmIds = {"bubble", "insertion", "merge", "quick", "tim", "std_sort"};
-    cfg.sizes = {200, 400, 800, 1600};
+    cfg.algorithmIds = algos;
+    cfg.sizes = sizes;
     cfg.distribution = sortlab::ArrayDistribution::Random;
     cfg.seed = 42;
     cfg.minValue = -10000;
@@ -1608,6 +1634,21 @@ void BenchmarkTab::showPreview(const BenchmarkPreviewOptions& opts) {
 
     onChartOptionsChanged();
     applyReport(std::move(report), sec);
+
+    if (opts.sortColumn >= 0 && opts.sortColumn < summaryTable_->columnCount()) {
+        summaryTable_->sortItems(opts.sortColumn, Qt::DescendingOrder);
+    }
+    if (opts.preset == QStringLiteral("inplace") || opts.preset == QStringLiteral("all")) {
+        // Scroll the algorithm checklist to the bottom so PMerge & STL baselines are visible.
+        for (auto* sa : findChildren<QScrollArea*>()) {
+            if (sa->parentWidget() != nullptr &&
+                sa->parentWidget()->objectName() == QStringLiteral("algoScrollBox")) {
+                if (!algoChecks_.empty()) {
+                    sa->ensureWidgetVisible(algoChecks_.back().box);
+                }
+            }
+        }
+    }
 
     const int tabIdx = std::clamp(opts.subTab, 0, resultTabs_->count() - 1);
     resultTabs_->setCurrentIndex(tabIdx);

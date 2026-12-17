@@ -10,6 +10,8 @@ qt_add_executable(sortlab_gui WIN32
     AudioEngine.cpp
     BenchmarkTab.h
     BenchmarkTab.cpp
+    LearnTab.h
+    LearnTab.cpp
     MainWindow.h
     MainWindow.cpp
     RaceWidget.h
@@ -74,6 +76,9 @@ if(WIN32)
         COMMAND "${SORTLAB_WINDEPLOYQT_EXE}"
                 --no-translations --no-opengl-sw
                 "$<TARGET_FILE:sortlab_gui>"
-        COMMENT "windeployqt: deploying Qt runtime next to SortLab.exe"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+                "${CMAKE_SOURCE_DIR}/resources/data"
+                "$<TARGET_FILE_DIR:sortlab_gui>/data"
+        COMMENT "windeployqt & data: deploying Qt runtime and JSON guide next to SortLab.exe"
         VERBATIM)
 endif()

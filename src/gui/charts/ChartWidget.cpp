@@ -358,11 +358,20 @@ ChartWidget::Bounds ChartWidget::computeBounds() const {
         b.xMax = xHi;
 
         const double yBaseLo = std::min(0.0, yLo);
-        const double ySpan = std::max(1e-6, yHi - yBaseLo);
-        const double step = niceStep(ySpan, 5);
-        b.yMin = std::floor(yBaseLo / step) * step;
-        b.yMax = std::ceil((yHi + ySpan * 0.08) / step) * step;
-        if (b.yMax <= b.yMin) b.yMax = b.yMin + 1.0;
+        if (yHi <= 0.0 && yLo >= 0.0) {
+            b.yMin = 0.0;
+            b.yMax = (yFormat_ == ChartAxisFormat::Bytes) ? 1024.0 : 1.0;
+        } else {
+            const double ySpan = std::max(1e-6, yHi - yBaseLo);
+            double step = niceStep(ySpan, 5);
+            if (yFormat_ == ChartAxisFormat::Bytes || yFormat_ == ChartAxisFormat::Integer ||
+                yFormat_ == ChartAxisFormat::Operations) {
+                step = std::max(1.0, std::ceil(step));
+            }
+            b.yMin = std::floor(yBaseLo / step) * step;
+            b.yMax = std::ceil((yHi + ySpan * 0.08) / step) * step;
+            if (b.yMax <= b.yMin) b.yMax = b.yMin + 1.0;
+        }
     }
 
     if (b.hasSecondary) {
@@ -402,7 +411,7 @@ QRectF ChartWidget::computePlotRect(const QRectF& outer, double legendHeight,
                                     bool hasSecondary) const {
     const double top = outer.top() + (title_.isEmpty() ? 16.0 : (subtitle_.isEmpty() ? 42.0 : 56.0));
     const double left = outer.left() + 74.0;
-    const double right = outer.right() - (hasSecondary ? 70.0 : 22.0);
+    const double right = outer.right() - (hasSecondary ? 70.0 : 30.0);
     const double bottom = outer.bottom() - (46.0 + (legendHeight > 0.0 ? legendHeight + 12.0 : 0.0));
     return QRectF(QPointF(left, top), QPointF(std::max(left + 40.0, right), std::max(top + 40.0, bottom)));
 }
@@ -440,6 +449,28 @@ std::vector<double> ChartWidget::buildTicks(double lo, double hi, bool logAxis, 
     }
 
     if (logAxis) {
+        if (isX) {
+            std::vector<double> dataX;
+            for (const ChartSeries& s : series_) {
+                if (s.secondaryY || s.isReference) continue;
+                for (const ChartPoint& pt : s.points) {
+                    if (std::isfinite(pt.x) && pt.x > 0.0 && pt.x >= lo * 0.999 &&
+                        pt.x <= hi * 1.001) {
+                        dataX.push_back(pt.x);
+                    }
+                }
+            }
+            std::sort(dataX.begin(), dataX.end());
+            dataX.erase(std::unique(dataX.begin(), dataX.end(),
+                                    [](double a, double b) {
+                                        return std::abs(a - b) <= 1e-6 * std::max(1.0, a);
+                                    }),
+                        dataX.end());
+            if (dataX.size() >= 2 && dataX.size() <= 12) {
+                return dataX;
+            }
+        }
+
         const double lLo = std::log10(std::max(kMinPositive, lo));
         const double lHi = std::log10(std::max(kMinPositive, hi));
         const int expMin = static_cast<int>(std::floor(lLo));
@@ -456,13 +487,45 @@ std::vector<double> ChartWidget::buildTicks(double lo, double hi, bool logAxis, 
                 }
             }
         }
+        if (isX) {
+            double xDataMin = std::numeric_limits<double>::max();
+            double xDataMax = std::numeric_limits<double>::lowest();
+            for (const ChartSeries& s : series_) {
+                if (s.secondaryY || s.isReference) continue;
+                for (const ChartPoint& pt : s.points) {
+                    if (std::isfinite(pt.x) && pt.x > 0.0) {
+                        xDataMin = std::min(xDataMin, pt.x);
+                        xDataMax = std::max(xDataMax, pt.x);
+                    }
+                }
+            }
+            if (xDataMin <= xDataMax) {
+                ticks.push_back(xDataMin);
+                ticks.push_back(xDataMax);
+                std::sort(ticks.begin(), ticks.end());
+                ticks.erase(std::unique(ticks.begin(), ticks.end(),
+                                        [](double a, double b) {
+                                            return std::abs(a - b) <= 1e-6 * std::max(1.0, a);
+                                        }),
+                            ticks.end());
+            }
+        }
         if (ticks.size() < 2) {
             ticks = {lo, std::sqrt(lo * hi), hi};
         }
         return ticks;
     }
 
-    const double step = niceStep(hi - lo, isX ? 6 : 5);
+    if (!isX && yFormat_ == ChartAxisFormat::Bytes && std::abs(lo) < 1e-9 &&
+        std::abs(hi - 1024.0) < 1e-6) {
+        return {0.0, 256.0, 512.0, 768.0, 1024.0};
+    }
+
+    double step = niceStep(hi - lo, isX ? 6 : 5);
+    if (!isX && (yFormat_ == ChartAxisFormat::Bytes || yFormat_ == ChartAxisFormat::Integer ||
+                 yFormat_ == ChartAxisFormat::Operations)) {
+        step = std::max(1.0, std::ceil(step));
+    }
     const double start = std::ceil(lo / step - 1e-9) * step;
     for (double v = start; v <= hi + step * 1e-4; v += step) {
         const double clean = (std::abs(v) < step * 1e-9) ? 0.0 : v;
@@ -727,17 +790,21 @@ void ChartWidget::paintChart(QPainter& p, const QRectF& outer, const ThemePalett
     const QPen gridPen(gridCol, 1.0);
 
     // Horizontal gridlines & primary Y ticks
+    QString prevYLabel;
     for (double yv : yTicks) {
         const QPointF pt = dataToScreen(b.xMin, yv, plotRect, b, false);
         if (pt.y() < plotRect.top() - 1.0 || pt.y() > plotRect.bottom() + 1.0) continue;
         p.setPen(gridPen);
         p.drawLine(QPointF(plotRect.left(), pt.y()), QPointF(plotRect.right(), pt.y()));
 
-        p.setPen(pal.textMuted);
         const QString lbl = formatValue(yv, yFormat_, true);
-        p.drawText(QRectF(outer.left() + 4.0, pt.y() - tickFm.height() * 0.5,
-                          plotRect.left() - outer.left() - 10.0, tickFm.height()),
-                   Qt::AlignRight | Qt::AlignVCenter, lbl);
+        if (lbl != prevYLabel) {
+            p.setPen(pal.textMuted);
+            p.drawText(QRectF(outer.left() + 4.0, pt.y() - tickFm.height() * 0.5,
+                              plotRect.left() - outer.left() - 10.0, tickFm.height()),
+                       Qt::AlignRight | Qt::AlignVCenter, lbl);
+            prevYLabel = lbl;
+        }
     }
 
     // Secondary Y ticks (right axis)
@@ -754,9 +821,23 @@ void ChartWidget::paintChart(QPainter& p, const QRectF& outer, const ThemePalett
         }
     }
 
-    // Vertical gridlines & X ticks
+    // Vertical gridlines & X ticks (prioritizing the rightmost endpoint label so it isn't dropped)
+    double reservedLastLeft = 1e9;
+    if (xTicks.size() >= 2) {
+        const double lastX = xTicks.back();
+        const QPointF lastPt = dataToScreen(lastX, b.yMin, plotRect, b, false);
+        if (lastPt.x() >= plotRect.left() - 1.0 && lastPt.x() <= plotRect.right() + 1.0) {
+            const double lastTw = tickFm.horizontalAdvance(formatValue(lastX, xFormat_, true));
+            const double clampedLeft =
+                std::min(outer.right() - lastTw - 6.0, lastPt.x() - lastTw * 0.5);
+            reservedLastLeft = clampedLeft - 6.0;
+        }
+    }
+
     double lastXLabelRight = -1e9;
-    for (double xv : xTicks) {
+    for (std::size_t ti = 0; ti < xTicks.size(); ++ti) {
+        const double xv = xTicks[ti];
+        const bool isLast = (ti + 1 == xTicks.size());
         const QPointF pt = dataToScreen(xv, b.yMin, plotRect, b, false);
         if (pt.x() < plotRect.left() - 1.0 || pt.x() > plotRect.right() + 1.0) continue;
         p.setPen(gridPen);
@@ -764,12 +845,19 @@ void ChartWidget::paintChart(QPainter& p, const QRectF& outer, const ThemePalett
 
         const QString lbl = formatValue(xv, xFormat_, true);
         const double tw = tickFm.horizontalAdvance(lbl);
-        if (pt.x() - tw * 0.5 >= lastXLabelRight + 6.0) {
+        const double boxW = tw + 8.0;
+        const double boxLeft =
+            std::clamp(pt.x() - boxW * 0.5, outer.left() + 4.0, outer.right() - boxW - 4.0);
+        const double textLeft = boxLeft + 4.0;
+        const double textRight = textLeft + tw;
+
+        const bool fitsAfterPrev = (textLeft >= lastXLabelRight + 6.0);
+        const bool fitsBeforeLast = isLast || (textRight <= reservedLastLeft);
+        if (fitsAfterPrev && fitsBeforeLast) {
             p.setPen(pal.textMuted);
-            p.drawText(QRectF(pt.x() - tw * 0.5 - 4.0, plotRect.bottom() + 5.0, tw + 8.0,
-                              tickFm.height()),
+            p.drawText(QRectF(boxLeft, plotRect.bottom() + 5.0, boxW, tickFm.height()),
                        Qt::AlignCenter, lbl);
-            lastXLabelRight = pt.x() + tw * 0.5;
+            lastXLabelRight = textRight;
         }
     }
 

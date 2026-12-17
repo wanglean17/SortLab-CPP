@@ -31,6 +31,9 @@ struct BenchmarkPreviewOptions {
     int subTab = 0;         // 0 = Time, 1 = Ops, 2 = Speedup, 3 = Memory, 4 = Tables
     bool logScale = true;
     bool refSlopes = true;
+    QString preset;         // "" = default, "inplace" = quick/intro/std_sort
+    QString sizesText;      // "" = default, or custom comma-separated sizes
+    int sortColumn = -1;    // >= 0 = sort summaryTable_ descending by this column
 };
 
 class BenchmarkTab : public QWidget {

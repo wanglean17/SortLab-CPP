@@ -26,7 +26,7 @@
       "name": "release",
       "displayName": "MSVC x64 Release (Ninja)",
       "inherits": "msvc-x64-base",
-      "binaryDir": "${sourceDir}/out/release",
+      "binaryDir": "${sourceDir}/build-release",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     }
   ],
