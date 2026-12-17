@@ -11,7 +11,7 @@
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("SortLab"));
-    QApplication::setApplicationVersion(QStringLiteral("0.5.0"));
+    QApplication::setApplicationVersion(QStringLiteral("0.6.0"));
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
 
     QCommandLineParser parser;
@@ -22,7 +22,7 @@ int main(int argc, char* argv[]) {
                                   QStringLiteral("file"));
     const QCommandLineOption theme(QStringLiteral("theme"), QStringLiteral("light | dark."),
                                    QStringLiteral("mode"));
-    const QCommandLineOption tab(QStringLiteral("tab"), QStringLiteral("vis | race."),
+    const QCommandLineOption tab(QStringLiteral("tab"), QStringLiteral("vis | race | bench."),
                                  QStringLiteral("name"), QStringLiteral("vis"));
     const QCommandLineOption view(QStringLiteral("view"),
                                   QStringLiteral("0 bars | 1 sprites | 2 scatter | 3 image."),
@@ -46,8 +46,16 @@ int main(int argc, char* argv[]) {
                                   QStringLiteral("mode"), QStringLiteral("pseudo"));
     const QCommandLineOption midSwap(QStringLiteral("mid-swap"),
                                      QStringLiteral("Freeze at a Swap event at t = 0.5."));
-    parser.addOptions(
-        {smoke, shot, theme, tab, view, sizeOpt, raceLayout, progress, algo, dist, sprite, stability, code, midSwap});
+    const QCommandLineOption benchSubTab(
+        QStringLiteral("bench-subtab"),
+        QStringLiteral("time | ops | speedup | memory | table."), QStringLiteral("name"),
+        QStringLiteral("time"));
+    const QCommandLineOption linearScale(QStringLiteral("linear-scale"),
+                                         QStringLiteral("Use Linear scale instead of Log-Log."));
+    const QCommandLineOption noRefSlopes(QStringLiteral("no-ref-slopes"),
+                                         QStringLiteral("Hide O(n)/O(n log n)/O(n^2) reference lines."));
+    parser.addOptions({smoke, shot, theme, tab, view, sizeOpt, raceLayout, progress, algo, dist,
+                       sprite, stability, code, midSwap, benchSubTab, linearScale, noRefSlopes});
     parser.process(app);
 
     MainWindow window;
@@ -72,7 +80,28 @@ int main(int argc, char* argv[]) {
     window.show();
     if (parser.isSet(shot)) {
         PreviewOptions opts;
-        opts.tabIndex = (parser.value(tab) == QStringLiteral("race")) ? 1 : 0;
+        const QString tabName = parser.value(tab);
+        if (tabName == QStringLiteral("race")) {
+            opts.tabIndex = 1;
+        } else if (tabName == QStringLiteral("bench")) {
+            opts.tabIndex = 2;
+        } else {
+            opts.tabIndex = 0;
+        }
+        const QString bs = parser.value(benchSubTab);
+        if (bs == QStringLiteral("ops")) {
+            opts.benchSubTab = 1;
+        } else if (bs == QStringLiteral("speedup")) {
+            opts.benchSubTab = 2;
+        } else if (bs == QStringLiteral("memory")) {
+            opts.benchSubTab = 3;
+        } else if (bs == QStringLiteral("table") || bs == QStringLiteral("tables")) {
+            opts.benchSubTab = 4;
+        } else {
+            opts.benchSubTab = 0;
+        }
+        opts.benchLogScale = !parser.isSet(linearScale);
+        opts.benchRefSlopes = !parser.isSet(noRefSlopes);
         opts.rendererIndex = parser.value(view).toInt();
         opts.size = parser.value(sizeOpt).toInt();
         opts.progress = parser.value(progress).toDouble();

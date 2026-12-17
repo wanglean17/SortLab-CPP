@@ -5,6 +5,7 @@
 #include "Theme.h"
 #include "VisualizationTab.h"
 
+class BenchmarkTab;
 class QComboBox;
 class QTabWidget;
 class RaceWidget;
@@ -29,5 +30,6 @@ private:
     QComboBox* themeCombo_ = nullptr;
     VisualizationTab* visualization_ = nullptr;
     RaceWidget* race_ = nullptr;
+    BenchmarkTab* benchmark_ = nullptr;
     ThemeMode mode_ = ThemeMode::Dark;
 };

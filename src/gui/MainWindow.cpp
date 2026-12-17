@@ -9,6 +9,7 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#include "BenchmarkTab.h"
 #include "RaceWidget.h"
 #include "VisualizationTab.h"
 
@@ -38,11 +39,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     tabs_ = new QTabWidget(this);
     visualization_ = new VisualizationTab(tabs_);
     race_ = new RaceWidget(tabs_);
+    benchmark_ = new BenchmarkTab(tabs_);
     tabs_->addTab(visualization_, QStringLiteral("Визуализация"));
     tabs_->addTab(race_, QStringLiteral("Гонка алгоритмов"));
-    tabs_->addTab(makeStubTab(QStringLiteral("Бенчмаркинг"),
-                              QStringLiteral("Будет реализовано на Этапе 6"), tabs_),
-                  QStringLiteral("Бенчмаркинг"));
+    tabs_->addTab(benchmark_, QStringLiteral("Бенчмаркинг"));
     tabs_->addTab(makeStubTab(QStringLiteral("Обучение"),
                               QStringLiteral("Будет реализовано на Этапе 7"), tabs_),
                   QStringLiteral("Обучение"));
@@ -91,6 +91,7 @@ void MainWindow::applyTheme(ThemeMode mode) {
     qApp->setStyleSheet(Theme::makeStyleSheet(palette));
     visualization_->setThemePalette(palette);
     race_->setThemePalette(palette);
+    benchmark_->setThemePalette(palette);
 
     const int idx = themeCombo_->findData(static_cast<int>(mode));
     if (idx >= 0 && idx != themeCombo_->currentIndex()) {
@@ -102,6 +103,7 @@ void MainWindow::applyTheme(ThemeMode mode) {
 bool MainWindow::runSelfCheck(QString* error) {
     if (!visualization_->selfCheck(error)) return false;
     if (!race_->selfCheck(error)) return false;
+    if (!benchmark_->selfCheck(error)) return false;
     return true;
 }
 
@@ -109,6 +111,13 @@ void MainWindow::showPreview(const PreviewOptions& opts) {
     if (opts.tabIndex == 1) {
         tabs_->setCurrentWidget(race_);
         race_->showPreview(static_cast<RaceLayout>(opts.raceLayout), opts.progress);
+    } else if (opts.tabIndex == 2) {
+        tabs_->setCurrentWidget(benchmark_);
+        BenchmarkPreviewOptions bOpts;
+        bOpts.subTab = opts.benchSubTab;
+        bOpts.logScale = opts.benchLogScale;
+        bOpts.refSlopes = opts.benchRefSlopes;
+        benchmark_->showPreview(bOpts);
     } else {
         tabs_->setCurrentWidget(visualization_);
         visualization_->showPreview(opts);

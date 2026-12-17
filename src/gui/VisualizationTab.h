@@ -35,7 +35,7 @@ class ISortAlgorithm;
 }
 
 struct PreviewOptions {
-    int tabIndex = 0;         // 0 = Visualization, 1 = Race
+    int tabIndex = 0;         // 0 = Visualization, 1 = Race, 2 = Benchmark
     int rendererIndex = 0;
     int spriteIndex = -1;     // -1 = keep default
     int distIndex = -1;       // -1 = keep default
@@ -46,6 +46,9 @@ struct PreviewOptions {
     bool midSwap = false;     // freeze at a Swap event with animation t = 0.5
     double progress = 0.5;
     int raceLayout = 2;       // 0 = 1x2, 1 = 1x4, 2 = 2x2
+    int benchSubTab = 0;      // 0 = time, 1 = ops, 2 = speedup, 3 = memory, 4 = tables
+    bool benchLogScale = true;
+    bool benchRefSlopes = true;
 };
 
 // "Визуализация" tab: parameters | canvas + Time Machine player + counters | X-ray panel.

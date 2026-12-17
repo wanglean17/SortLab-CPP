@@ -133,12 +133,19 @@ QCheckBox::indicator:checked { background: @accent@; border-color: @accent@; ima
 QCheckBox::indicator:disabled { border-color: @border@; background: @window@; }
 QCheckBox:disabled { color: @muted@; }
 
+QHeaderView { background: @surface@; border: 0; }
 QHeaderView::section { background: @surface@; color: @text@; border: 0; border-bottom: 1px solid @border@;
                        border-right: 1px solid @border@; padding: 6px 8px; font-weight: 600; }
-QTableView, QTreeView, QListView { background: @base@; color: @text@; border: 1px solid @border@;
-                                   gridline-color: @border@; alternate-background-color: @surface@;
-                                   selection-background-color: @accent@; selection-color: @accentText@; }
-QTableCornerButton::section { background: @surface@; border: 0; border-bottom: 1px solid @border@; }
+QHeaderView::section:hover { background: @accentSoft@; }
+QHeaderView::section:last { border-right: 0; }
+QTableWidget, QTableView, QTreeView, QListView {
+    background: @base@; color: @text@; border: 1px solid @border@; border-radius: 6px;
+    gridline-color: @border@; alternate-background-color: @tableAlt@;
+    selection-background-color: @accentSoft@; selection-color: @text@; outline: 0; }
+QTableWidget::item, QTableView::item { padding: 4px 8px; border: 0; }
+QTableWidget::item:selected, QTableView::item:selected { background: @accentSoft@; color: @text@; }
+QTableCornerButton::section { background: @surface@; border: 0; border-bottom: 1px solid @border@;
+                              border-right: 1px solid @border@; }
 
 QSlider:horizontal { min-height: 26px; }
 QSlider::groove:horizontal { height: 6px; background: @border@; border-radius: 3px; margin: 0 2px; }
@@ -149,6 +156,7 @@ QSlider::handle:horizontal:hover { background: @accent@; }
 QSlider::handle:horizontal:disabled { border-color: @border@; }
 
 QScrollArea { background: transparent; border: 0; }
+QAbstractScrollArea::corner { background: transparent; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
 QScrollBar::handle:vertical { background: @border@; border-radius: 5px; min-height: 28px; }
 QScrollBar::handle:vertical:hover { background: @muted@; }
@@ -170,10 +178,19 @@ QFrame#playerBar { background: @surface@; border: 1px solid @border@; border-rad
 QFrame#xrayPanel { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
 QFrame#raceToolbar { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
 QFrame#raceCard { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
+QFrame#benchToolbar { background: @surface@; border: 1px solid @border@; border-radius: 8px; }
+QFrame#benchChartBar { background: @surface@; border: 1px solid @border@; border-radius: 6px; }
+QFrame#debugNotice { background: @bannerBg@; border: 1px solid @compare@; border-radius: 6px; }
+QFrame#algoScrollBox { background: @base@; border: 1px solid @border@; border-radius: 6px; }
 QProgressBar { background: @base@; border: 1px solid @border@; border-radius: 4px; text-align: center;
                min-height: 8px; max-height: 8px; }
 QProgressBar::chunk { background: @accent@; border-radius: 3px; }
 QProgressBar[finished="true"]::chunk { background: @sorted@; }
+QProgressBar#benchProgress { min-height: 18px; max-height: 18px; border-radius: 6px; color: @text@; font-size: 11px; font-weight: 600; }
+QProgressBar#benchProgress::chunk { border-radius: 5px; }
+QPushButton#chipBtn { padding: 3px 6px; min-height: 18px; font-size: 11px; }
+QLabel#sectionTitle { font-size: 12px; font-weight: 600; color: @text@; }
+QLabel#errorHint { color: @swap@; font-size: 11px; }
 QLabel#metricValue { font-size: 18px; font-weight: 700; }
 QLabel#metricTitle { color: @muted@; font-size: 11px; }
 QLabel#metricSub { color: @muted@; font-size: 10px; }
@@ -194,8 +211,11 @@ QPlainTextEdit#codeView { font-family: "Cascadia Mono", Consolas, "Courier New",
         {QStringLiteral("accentHover"), p.accent.lighter(112).name()},
         {QStringLiteral("accentSoft"), rgba(p.accent, 55)},
         {QStringLiteral("compare"), p.compare.name()},
+        {QStringLiteral("swap"), p.swap.name()},
         {QStringLiteral("sorted"), p.sorted.name()},
         {QStringLiteral("bannerBg"), rgba(p.compare, 36)},
+        {QStringLiteral("tableAlt"),
+         (p.mode == ThemeMode::Dark ? QColor("#162033") : QColor("#F1F5F9")).name()},
     };
     for (auto it = tokens.cbegin(); it != tokens.cend(); ++it) {
         qss.replace(QStringLiteral("@%1@").arg(it.key()), it.value());

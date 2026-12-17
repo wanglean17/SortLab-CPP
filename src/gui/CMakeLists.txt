@@ -8,6 +8,8 @@ qt_add_executable(sortlab_gui WIN32
     main.cpp
     AudioEngine.h
     AudioEngine.cpp
+    BenchmarkTab.h
+    BenchmarkTab.cpp
     MainWindow.h
     MainWindow.cpp
     RaceWidget.h
@@ -18,6 +20,8 @@ qt_add_executable(sortlab_gui WIN32
     VisualCanvas.cpp
     VisualizationTab.h
     VisualizationTab.cpp
+    charts/ChartWidget.h
+    charts/ChartWidget.cpp
     renderers/ISortRenderer.h
     renderers/ISortRenderer.cpp
     renderers/BarRenderer.h
@@ -36,6 +40,7 @@ target_include_directories(sortlab_gui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(sortlab_gui PRIVATE
     SortLab::core
+    SortLab::benchmark
     SortLab::warnings
     Qt6::Widgets
     Qt6::Svg
